@@ -16,8 +16,9 @@ import { traverseArcDeg, isContinuousWeapon, isSprayWeapon, isBeamWeapon } from 
  */
 /** Reference engagement range (px) used to convert creature speed into required tracking rate */
 export const TRACKING_REFERENCE_RANGE = 300;
-/** Default efficiency bands (simulated mode, seconds): Efficient <= 120, Semi-efficient <= 240, else Inefficient. */
-export const DEFAULT_TTK_THRESHOLDS: TTKThresholds = { efficient: 120, inefficient: 240 };
+/** Default fixed efficiency bands (s, measured 5-mount deck; Nov 26 2026 bands Efficient 3–4.5 min, Semi 5.5–7.5,
+ *  Inefficient 8–12 → cut-offs in the gaps): Efficient <= 300, Semi-efficient <= 465, else Inefficient. */
+export const DEFAULT_TTK_THRESHOLDS: TTKThresholds = { efficient: 300, inefficient: 465 };
 /** Ratio bands (per creature column): Efficient <= 1.3x the fastest weapon, Semi <= 3x, else (or no kill) Inefficient. */
 export const RATIO_BANDS = { efficient: 1.3, semi: 3.0 };
 /** Share of extra pierce targets that are actually lined up behind the first (swarm geometry, estimate). */
@@ -149,8 +150,9 @@ export function calculateAnalyticalTTK(
   const isSwarm = creature.quantity > 1;
   const singleEntityHp = creature.hp;
   const singleEntityArmor = creature.physicalArmor;
-  const totalHpToKill = isSwarm ? singleEntityHp * creature.quantity : creature.hp;
-  const totalArmorToDeplete = isSwarm ? singleEntityArmor * creature.quantity : creature.physicalArmor;
+  const waves = isSwarm ? Math.max(1, Math.round(creature.waveCount ?? 1)) : 1; // swarm waves: every wave must die
+  const totalHpToKill = isSwarm ? singleEntityHp * creature.quantity * waves : creature.hp;
+  const totalArmorToDeplete = isSwarm ? singleEntityArmor * creature.quantity * waves : creature.physicalArmor;
 
   const tracking = calculateTrackingFactor(weapon, creature);
   const intercept = calculateInterceptFactor(weapon, creature);

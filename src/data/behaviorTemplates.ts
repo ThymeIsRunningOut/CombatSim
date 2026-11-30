@@ -154,7 +154,7 @@ export const DEFAULT_BEHAVIOR_TEMPLATES: Record<string, CreatureBehaviorTree> = 
         squadAssaultDuration: 2.2,
         groupMinSize: 3,
         groupMaxSize: 5,
-        crewAttackChance: 0.60,
+        crewAttackChance: 0.2,
         regroupDuration: 2.2,
         reactionCooldown: 2.0,
         regroupAngleOffset: 150,
@@ -204,8 +204,8 @@ export const DEFAULT_BEHAVIOR_TEMPLATES: Record<string, CreatureBehaviorTree> = 
         x: 480,
         y: 200,
         stateId: 'state_group_assault',
-        crewAttackChance: 0.60,
-        damage: 45,
+        crewAttackChance: 0.2,
+        damage: 1.9,
         nextNodeId: 'node_v_post_scatter'
       },
       {
@@ -496,7 +496,7 @@ export const DEFAULT_BEHAVIOR_TEMPLATES: Record<string, CreatureBehaviorTree> = 
         x: 980,
         y: 200,
         stateId: 'state_tail_scrape',
-        damage: 28,
+        damage: 18,
         damageType: 'Physical',
         damageTarget: 'hull',
         cooldown: 0.6,

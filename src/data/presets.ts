@@ -110,8 +110,6 @@ export const DEFAULT_WEAPONS: WeaponDef[] = [
 export const DEFAULT_CREATURES: CreatureDef[] = [
   {
     "id": "thunder_leviarch",
-    "barrierDuration": 4,
-    "aggressionStart": 80,
     "name": "Thunder Leviarch",
     "description": "Fast hit-and-run predator that hides underwater, breaches to rain spike volleys on the hull and deck buildings, and keel-scrapes the hull with its tail from below.",
     "hp": 2460,
@@ -129,20 +127,20 @@ export const DEFAULT_CREATURES: CreatureDef[] = [
     "chargeWindup": 1,
     "strikeDuration": 1,
     "strikeCooldown": 3.2,
-    "strikeDamageRate": 33,
+    "strikeDamageRate": 9,
     "strikeStunChance": 0.4,
     "strikeStunDuration": 2,
     "strikeRamMass": 9,
     "canShootDeck": true,
     "spikeCount": 5,
-    "spikeDamage": 30,
+    "spikeDamage": 4.5,
     "scrapeCausesTilt": false,
     "dodgeChance": 0.95,
     "dodgeReactionTime": 0.15,
     "dodgeSpeedMultiplier": 3,
     "deckAttackRange": 692.3,
     "attackTarget": "hull",
-    "spikeHullDamage": 4,
+    "spikeHullDamage": 3,
     "attackTargets": [
       "hull",
       "buildings",
@@ -155,7 +153,10 @@ export const DEFAULT_CREATURES: CreatureDef[] = [
     "emoji": "🦈",
     "barrierCharges": 6,
     "barrierCooldown": 12,
-    "crowdDispersion": 32
+    "crowdDispersion": 32,
+    "aggressionStart": 80,
+    "barrierDuration": 4,
+    "crewAttackInterval": 120
   },
   {
     "id": "dreadlot",
@@ -166,7 +167,7 @@ export const DEFAULT_CREATURES: CreatureDef[] = [
     "armorClass": 4,
     "energyResistance": 0.42,
     "quantity": 1,
-    "movementSpeed": 11,
+    "movementSpeed": 10,
     "acceleration": 42,
     "deceleration": 26,
     "turningRate": 26,
@@ -198,9 +199,6 @@ export const DEFAULT_CREATURES: CreatureDef[] = [
   },
   {
     "id": "veilfangs",
-    "waveTriggerPct": 0.5,
-    "waveCount": 3,
-    "aggressionStart": 80,
     "name": "Veilfangs",
     "description": "Rapid swarmers weak to fast multi-shot weapons like the Gatling Gun. Individually fragile; single-target beams cannot wipe clusters.",
     "hp": 100,
@@ -218,7 +216,7 @@ export const DEFAULT_CREATURES: CreatureDef[] = [
     "chargeWindup": 1.2,
     "strikeDuration": 0.5,
     "strikeCooldown": 2,
-    "strikeDamageRate": 20,
+    "strikeDamageRate": 0.8,
     "strikeStunChance": 0.05,
     "strikeStunDuration": 0.5,
     "strikeRamMass": 1,
@@ -235,11 +233,14 @@ export const DEFAULT_CREATURES: CreatureDef[] = [
     "aggroRadiusMeters": 1000,
     "dodgeChance": 0.8,
     "dodgeReactionTime": 0.1,
-    "dodgeSpeedMultiplier": 3.5
+    "dodgeSpeedMultiplier": 3.5,
+    "aggressionStart": 80,
+    "waveCount": 3,
+    "waveTriggerPct": 0.5,
+    "crewAttackInterval": 120
   },
   {
     "id": "aetherfin",
-    "aggressionStart": 80,
     "name": "Aetherfin",
     "description": "Bioluminescent aquatic predator with crystalline energy-deflecting scales (96% energy resistance), low armor class, vulnerable to concussive explosives.",
     "hp": 1850,
@@ -271,7 +272,7 @@ export const DEFAULT_CREATURES: CreatureDef[] = [
     "depthsDuration": 3,
     "attackDuration": 7,
     "drainTargetCount": 4,
-    "drainRatePct": 4,
+    "drainRatePct": 0.45,
     "drainStunChance": 0.1,
     "drainStunDuration": 10,
     "drainStunCount": 1,
@@ -283,7 +284,8 @@ export const DEFAULT_CREATURES: CreatureDef[] = [
     "emoji": "🐉",
     "aggroRadiusMeters": 1000,
     "crowdDispersion": 32,
-    "retreatDistanceM": 2000
+    "retreatDistanceM": 2000,
+    "aggressionStart": 80
   }
 ];
 

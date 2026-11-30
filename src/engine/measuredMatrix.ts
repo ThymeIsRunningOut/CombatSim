@@ -37,6 +37,8 @@ export interface MeasuredMatrix {
   cells: Record<string, MeasuredCell>; // key: `${weaponId}|${creatureId}`
   /** Formula (behaviour-adjusted) TTK per cell at run time: calibration = measured / formula. */
   formulaAtRun?: Record<string, number>;
+  /** True when the run kept the deck alive (pure kill time; creatures could not burn out mounts / buildings). */
+  keepDeckAlive?: boolean;
   /** Codename of the deck used per weapon (ALL GATLINGS ...), or 'default mounts'. */
   decks?: Record<string, string>;
 }
@@ -79,7 +81,8 @@ export function runMeasuredMatrix(
   fingerprint: string,
   onProgress: (done: number, total: number) => void,
   onDone: (m: MeasuredMatrix) => void,
-  presets: Array<{ id: string; codeName: string; slots: Record<string, string | null> }> = []
+  presets: Array<{ id: string; codeName: string; slots: Record<string, string | null> }> = [],
+  keepDeckAlive = false
 ): () => void {
   const decks = Object.fromEntries(setup.weapons.map((w) => [w.id, deckForWeapon(w.id, presets)]));
   const jobs: Array<{ w: string; c: string; seed: number }> = [];
@@ -92,7 +95,7 @@ export function runMeasuredMatrix(
     const t0 = performance.now();
     while (i < jobs.length && performance.now() - t0 < 40) {
       const j = jobs[i++];
-      const r = runHeadless(setup, { creatureId: j.c, slots: decks[j.w].slots, seed: j.seed, maxSeconds: MEASURED_MAX_SECONDS, fightToDeath: true, turnDegPerSec: measuredTurnForSeed(j.seed), speedKts: MEASURED_SPEED_KTS });
+      const r = runHeadless(setup, { creatureId: j.c, slots: decks[j.w].slots, seed: j.seed, maxSeconds: MEASURED_MAX_SECONDS, fightToDeath: true, turnDegPerSec: measuredTurnForSeed(j.seed), speedKts: MEASURED_SPEED_KTS, keepDeckAlive });
       const k = cellKey(j.w, j.c);
       const a = (acc[k] ||= { ttk: [], runs: 0 });
       a.runs++;
@@ -111,7 +114,7 @@ export function runMeasuredMatrix(
         ttkMax: a.ttk.length ? Number(Math.max(...a.ttk).toFixed(1)) : null,
       };
     }
-    onDone({ fingerprint, ranAt: new Date().toLocaleString(), cells, decks: Object.fromEntries(Object.entries(decks).map(([k, d]) => [k, d.name])) });
+    onDone({ fingerprint, ranAt: new Date().toLocaleString(), cells, keepDeckAlive, decks: Object.fromEntries(Object.entries(decks).map(([k, d]) => [k, d.name])) });
   };
   setTimeout(step, 0);
   return () => { cancelled = true; };

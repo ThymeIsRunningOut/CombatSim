@@ -27,8 +27,8 @@ const MEASURED_EVENT = 'combatsim-measured-updated';
 const MEASURED_MOUNTS_LABEL = '5 mounts of one weapon (bow + stern on each side, port aft)';
 
 // v2: defaults moved to 120 s / 240 s (Nov 2026); old saved 60/120 values are ignored
-const STORAGE_KEY_EFF = 'combatsim_ttk_efficient_threshold_v2';
-const STORAGE_KEY_INEFF = 'combatsim_ttk_inefficient_threshold_v2';
+const STORAGE_KEY_EFF = 'combatsim_ttk_efficient_threshold_v3'; // v3: defaults moved to 300 / 465 s (Nov 2026)
+const STORAGE_KEY_INEFF = 'combatsim_ttk_inefficient_threshold_v3';
 
 export const TTKMatrix: React.FC<TTKMatrixProps> = ({
   weapons,
@@ -47,7 +47,9 @@ export const TTKMatrix: React.FC<TTKMatrixProps> = ({
   // ---- Measured (headless) matrix: ground truth from the real simulation ----
   const trees = getBehaviorTrees?.();
   const allDecks = deckPresets.filter((p) => p.id.startsWith('all_'));
-  const fingerprint = measuredFingerprint([weapons, creatures, trees, combatConfig, hateMatrix, allDecks]);
+  // Keep deck alive: pure kill time (creatures can't burn out mounts / buildings during the measured fights)
+  const [keepDeckAlive, setKeepDeckAlive] = useState<boolean>(() => { try { return localStorage.getItem('combatsim_measured_keep_deck') === '1'; } catch { return false; } });
+  const fingerprint = measuredFingerprint([weapons, creatures, trees, combatConfig, hateMatrix, allDecks, keepDeckAlive]);
   const [bandMode, setBandMode] = useState<'ratio' | 'fixed'>(() => { try { return (localStorage.getItem('combatsim_ttk_band_mode') as 'ratio' | 'fixed') || 'ratio'; } catch { return 'ratio'; } });
   const setBand = (m: 'ratio' | 'fixed') => { setBandMode(m); try { localStorage.setItem('combatsim_ttk_band_mode', m); } catch {} };
   const [calibrate, setCalibrate] = useState<boolean>(() => { try { return localStorage.getItem('combatsim_ttk_calibrate') !== '0'; } catch { return true; } });
@@ -99,7 +101,8 @@ export const TTKMatrix: React.FC<TTKMatrixProps> = ({
           window.dispatchEvent(new Event(MEASURED_EVENT));
         } catch {}
       },
-      allDecks
+      allDecks,
+      keepDeckAlive
     );
   };
   const cancelMeasure = () => { cancelMeasureRef.current?.(); cancelMeasureRef.current = null; setMeasureProgress(null); };
@@ -220,13 +223,15 @@ export const TTKMatrix: React.FC<TTKMatrixProps> = ({
   // Ratio bands: each creature column is judged against its fastest weapon (stable when decks / HP change)
   const isNoKill = (r: TTKResult) => r.status === 'IMMUNE' || r.shotsToKill >= 20000 ||
     (r.status === 'INEFFECTIVE' && r.penetrationRatio === 1 && r.shotsToKill === 0);
+  // Measured results use the fixed (absolute) bands; the one-turret formula keeps the per-column ratio bands
+  const effectiveBandMode: 'ratio' | 'fixed' = matrixMode === 'measured' ? 'fixed' : bandMode;
   const colBest: Record<string, number> = {};
   for (const row of matrix) for (const r of row) {
     if (isNoKill(r)) continue;
     colBest[r.creatureId] = Math.min(colBest[r.creatureId] ?? Infinity, r.timeToKillSeconds);
   }
   const getEfficiencyRating = (ttk: number, result: TTKResult): 'EFFICIENT' | 'SEMI_EFFICIENT' | 'INEFFICIENT' => {
-    if (bandMode === 'ratio') {
+    if (effectiveBandMode === 'ratio') {
       const best = colBest[result.creatureId];
       if (isNoKill(result) || !best) return 'INEFFICIENT';
       const ratio = ttk / best;
@@ -380,7 +385,7 @@ export const TTKMatrix: React.FC<TTKMatrixProps> = ({
             type="button"
             onClick={handleResetThresholds}
             className="text-[10px] text-slate-400 hover:text-cyan-300 px-1.5 py-0.5 rounded bg-slate-800/80 hover:bg-slate-800 border border-slate-700 transition-colors flex items-center gap-1"
-            title="Reset thresholds to default (120s / 240s)"
+            title="Reset thresholds to default (300s / 465s)"
           >
             <RotateCcw className="w-2.5 h-2.5" />
             <span>120/240</span>
@@ -582,15 +587,15 @@ export const TTKMatrix: React.FC<TTKMatrixProps> = ({
             </div>
             <div className="flex items-center gap-1.5">
               <span className="w-3 h-3 rounded-full bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.8)]" />
-              <span className="text-emerald-400 font-bold">Efficient ({bandMode === 'ratio' ? `≤ ${RATIO_BANDS.efficient}× fastest` : `≤ ${efficientThreshold}s`})</span>
+              <span className="text-emerald-400 font-bold">Efficient ({effectiveBandMode === 'ratio' ? `≤ ${RATIO_BANDS.efficient}× fastest` : `≤ ${efficientThreshold}s`})</span>
             </div>
             <div className="flex items-center gap-1.5">
               <span className="w-3 h-3 rounded-full bg-yellow-400 shadow-[0_0_8px_rgba(234,179,8,0.8)]" />
-              <span className="text-yellow-400 font-bold">Semi-Efficient ({bandMode === 'ratio' ? `≤ ${RATIO_BANDS.semi}× fastest` : `${efficientThreshold}-${inefficientThreshold}s`})</span>
+              <span className="text-yellow-400 font-bold">Semi-Efficient ({effectiveBandMode === 'ratio' ? `≤ ${RATIO_BANDS.semi}× fastest` : `${efficientThreshold}-${inefficientThreshold}s`})</span>
             </div>
             <div className="flex items-center gap-1.5">
               <span className="w-3 h-3 rounded-full bg-rose-500 shadow-[0_0_8px_rgba(244,63,94,0.8)]" />
-              <span className="text-rose-400 font-bold">Inefficient ({bandMode === 'ratio' ? `> ${RATIO_BANDS.semi}× or no kill` : `> ${inefficientThreshold}s`})</span>
+              <span className="text-rose-400 font-bold">Inefficient ({effectiveBandMode === 'ratio' ? `> ${RATIO_BANDS.semi}× or no kill` : `> ${inefficientThreshold}s`})</span>
             </div>
           </div>
 
@@ -628,7 +633,7 @@ export const TTKMatrix: React.FC<TTKMatrixProps> = ({
               type="button"
               onClick={handleResetThresholds}
               className="text-[11px] text-slate-400 hover:text-cyan-300 px-2.5 py-1 rounded-lg bg-slate-800/80 hover:bg-slate-800 border border-slate-700 transition-colors flex items-center gap-1"
-              title="Reset thresholds to default (120s / 240s)"
+              title="Reset thresholds to default (300s / 465s)"
             >
               <RotateCcw className="w-3 h-3" />
               <span>Reset (120s / 240s)</span>
@@ -654,9 +659,14 @@ export const TTKMatrix: React.FC<TTKMatrixProps> = ({
               {measured ? 'Re-run' : 'Run'} ({weapons.length * creatures.length * MEASURED_SEEDS} fights)
             </button>
           )}
+          <label className="flex items-center gap-1.5 text-slate-300 cursor-pointer" title="Restore deck buildings and weapon mounts every tick: measures pure kill time, without creatures burning out the deck">
+            <input type="checkbox" checked={keepDeckAlive} className="accent-violet-500"
+              onChange={(e) => { setKeepDeckAlive(e.target.checked); try { localStorage.setItem('combatsim_measured_keep_deck', e.target.checked ? '1' : '0'); } catch {} }} />
+            Keep deck alive (pure TTK)
+          </label>
           {measured && (
             <span className={measuredFresh ? 'text-slate-400' : 'text-amber-300'}>
-              {measuredFresh ? `Up to date · ${measured.ranAt}` : `Stale: settings changed since ${measured.ranAt}. Re-run to refresh.`}
+              {measuredFresh ? `Up to date · ${measured.ranAt}${measured.keepDeckAlive ? ' · deck kept alive' : ''}` : `Stale: settings changed since ${measured.ranAt}. Re-run to refresh.`}
             </span>
           )}
           {!measured && !measureProgress && <span className="text-slate-500">Not run yet. Takes about a minute; the page stays usable.</span>}

@@ -1461,17 +1461,30 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
                 <div>
                   <div className="flex justify-between text-xs font-mono mb-2">
                     <span className="text-slate-300">Strike Damage / Ram Rate</span>
-                    <span className="text-red-400 font-bold">{selectedCreature.strikeDamageRate}</span>
+                    <input type="number" min="0" step="0.01" value={selectedCreature.strikeDamageRate}
+                      onChange={(e) => updateCreature('strikeDamageRate', Math.max(0, Number(e.target.value)))}
+                      className="w-20 bg-slate-900 border border-slate-700 focus:border-red-400 rounded px-1.5 py-0.5 text-red-400 font-bold text-right outline-none text-xs" />
                   </div>
                   <input
                     type="range"
-                    min="20"
-                    max="1000"
-                    step="20"
+                    min="0"
+                    max="300"
+                    step="0.5"
                     value={selectedCreature.strikeDamageRate}
                     onChange={(e) => updateCreature('strikeDamageRate', Number(e.target.value))}
                     className="w-full accent-red-500"
                   />
+                  <div className="text-[10px] text-slate-500 font-mono mt-1">Behavior nodes with their own damage override this (e.g. Dreadlot ram nodes, Veilfangs squad strike).</div>
+                </div>
+
+                {/* Deck crew attacks (crew.ts): strike or snatch a visible crewmember while over / near the deck */}
+                <div>
+                  <div className="flex justify-between text-xs font-mono mb-2">
+                    <span className="text-slate-300">Deck crew attack every</span>
+                    <span className="text-red-400 font-bold">{selectedCreature.crewAttackInterval ?? 1} s</span>
+                  </div>
+                  <input type="range" min="1" max="300" step="1" value={selectedCreature.crewAttackInterval ?? 1}
+                    onChange={(e) => updateCreature('crewAttackInterval', Number(e.target.value))} className="w-full accent-red-500" />
                 </div>
 
                 {/* Attack Targets: hull, buildings and crew are separate targets, attacked at the same time */}

@@ -10,6 +10,8 @@ import { buildBehemothGeometry, deckTopAt, mountBaseY, hullOutline, BEHEMOTH_HUL
 import { buildingShape } from './buildingShapes';
 import { mergeParts } from './lowpoly';
 import { getCreatureModel, isModelledCreature } from './creatureModels';
+import { generateWorld, BIOMES } from '../../engine/worldgen';
+import { buildIsland, BIOME_MAP_COLORS } from './islandModels';
 
 /**
  * Option A 3D view: a pure renderer over the existing 2D engine. It never ticks or mutates the sim
@@ -59,10 +61,11 @@ function makeWaterTexture(): THREE.CanvasTexture {
     return f2 - f1;
   };
 
-  const top = new THREE.Color('#5cc6c2');
-  const bottom = new THREE.Color('#4cb4b4');
-  const shade = new THREE.Color('#3f9ea6');
-  const white = new THREE.Color('#d9f6f2');
+  // Kept low-contrast (Nov 27 2026) so weapon cones and other gizmos read clearly on top
+  const top = new THREE.Color('#58bfbd');
+  const bottom = new THREE.Color('#52b7b7');
+  const shade = new THREE.Color('#4aaeb2');
+  const white = new THREE.Color('#8fd9d3');
   const cv = document.createElement('canvas');
   cv.width = cv.height = size;
   const g = cv.getContext('2d')!;
@@ -77,16 +80,16 @@ function makeWaterTexture(): THREE.CanvasTexture {
       const e = edgeAt(wx, wy);
       const es = edgeAt(wx + 7, wy + 9); // offset copy -> shadow line beside each light line
       c.copy(top).lerp(bottom, 0.5 + 0.5 * Math.sin((TAU * (x + y)) / size)); // flat fill, gentle diagonal gradient
-      c.lerp(shade, Math.max(0, Math.min(1, 2.5 + 4 * (1 - vary) - es + 0.5)) * 0.45); // hard, 1 px antialiased edges (kept low-contrast)
-      c.lerp(white, Math.max(0, Math.min(1, 1.8 + 4.5 * vary - e + 0.5)) * 0.7);
+      c.lerp(shade, Math.max(0, Math.min(1, 2.5 + 4 * (1 - vary) - es + 0.5)) * 0.3); // hard, 1 px antialiased edges (kept low-contrast)
+      c.lerp(white, Math.max(0, Math.min(1, 1.8 + 4.5 * vary - e + 0.5)) * 0.4);
       const k = (y * size + x) * 4;
       img.data[k] = c.r * 255; img.data[k + 1] = c.g * 255; img.data[k + 2] = c.b * 255; img.data[k + 3] = 255;
     }
   }
   g.putImageData(img, 0, 0);
   // white sparkles (wrapped so the tile stays seamless)
-  g.fillStyle = '#cdf0ec';
-  for (let i = 0; i < 70; i++) {
+  g.fillStyle = '#9fded8';
+  for (let i = 0; i < 35; i++) {
     const x = rnd() * size, y = rnd() * size, r = 1 + rnd() * 2.2, rx = r * (1 + rnd() * 0.8);
     for (const ox of [-size, 0, size]) for (const oy of [-size, 0, size]) {
       g.beginPath();
@@ -151,15 +154,17 @@ interface Props {
   /** Called on a water click while the waypoint key (N) is held. World coords in engine px. */
   onWaterClick?: (worldX: number, worldY: number, shiftKey: boolean) => boolean;
   followShip: boolean;
+  /** Procedural islands (visual only, src/engine/worldgen.ts). */
+  islands?: { enabled: boolean; mapIndex: number };
 }
 
 const BUILDING_HEIGHT: Record<string, number> = { housing: 12, job: 16, energy: 20, service: 10 };
 
-export const Tactical3DView: React.FC<Props> = ({ engine, selectedCreatureId, selectedSlotId, onSelectCreature, onSelectSlotId, onWaterClick, followShip }) => {
+export const Tactical3DView: React.FC<Props> = ({ engine, selectedCreatureId, selectedSlotId, onSelectCreature, onSelectSlotId, onWaterClick, followShip, islands }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
   // Props read inside the render loop without restarting it
-  const live = useRef({ selectedCreatureId, selectedSlotId, onSelectCreature, onSelectSlotId, onWaterClick, followShip });
-  live.current = { selectedCreatureId, selectedSlotId, onSelectCreature, onSelectSlotId, onWaterClick, followShip };
+  const live = useRef({ selectedCreatureId, selectedSlotId, onSelectCreature, onSelectSlotId, onWaterClick, followShip, islands });
+  live.current = { selectedCreatureId, selectedSlotId, onSelectCreature, onSelectSlotId, onWaterClick, followShip, islands };
 
   useEffect(() => {
     const host = mountRef.current;
@@ -395,6 +400,59 @@ export const Tactical3DView: React.FC<Props> = ({ engine, selectedCreatureId, se
     const overlay = document.createElement('div');
     overlay.style.cssText = 'position:absolute;inset:0;pointer-events:none;overflow:hidden;font-family:ui-monospace,monospace;';
     host.appendChild(overlay);
+
+    // ---- Islands (procedural 10x10 tile window around the start tile; visual only) -----------------
+    const islandMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+    const islandGroup = new THREE.Group();
+    scene.add(islandGroup);
+    const MINI = 110; // minimap px
+    const minimap = document.createElement('canvas');
+    minimap.width = minimap.height = MINI;
+    minimap.style.cssText = `position:absolute;right:10px;bottom:10px;width:${MINI}px;height:${MINI}px;border:1px solid #1e293b;border-radius:8px;background:#0b3b47;opacity:0.92;display:none;`;
+    overlay.appendChild(minimap);
+    const miniCtx = minimap.getContext('2d')!;
+    let miniBase: ImageData | null = null;
+    let worldMap: ReturnType<typeof generateWorld> | null = null;
+    let islandsKey = '';
+    const rebuildIslands = (cfg: { enabled: boolean; mapIndex: number } | undefined) => {
+      islandGroup.children.forEach((o) => (o as THREE.Mesh).geometry.dispose());
+      islandGroup.clear();
+      worldMap = null;
+      minimap.style.display = 'none';
+      if (!cfg?.enabled) return;
+      worldMap = generateWorld({ mapIndex: cfg.mapIndex });
+      for (const spec of worldMap.islands) {
+        const isl = buildIsland(spec, worldMap.tileM);
+        const mesh = new THREE.Mesh(isl.geometry, islandMat);
+        mesh.position.set(isl.x, 0, isl.z);
+        mesh.rotation.y = isl.yaw;
+        mesh.userData = { kind: 'island', biome: spec.biomeName };
+        islandGroup.add(mesh);
+      }
+      // minimap base: tiles coloured by biome (water dim, land bright)
+      const G = worldMap.settings.grid, cell = MINI / G;
+      miniCtx.clearRect(0, 0, MINI, MINI);
+      for (let i = 0; i < G * G; i++) {
+        const x = (i % G) * cell, y = Math.floor(i / G) * cell;
+        miniCtx.fillStyle = worldMap.land[i] ? BIOME_MAP_COLORS[worldMap.biome[i]] : '#0e4d5c';
+        miniCtx.fillRect(x + 0.5, y + 0.5, cell - 1, cell - 1);
+      }
+      miniBase = miniCtx.getImageData(0, 0, MINI, MINI);
+      minimap.title = `Map #${cfg.mapIndex}: ${worldMap.islands.length} islands\n` + worldMap.islands.map((s) => `(${s.mapX},${s.mapY}) ${s.biomeName}`).join('\n') + `\nColours: ${BIOMES.map((b) => b.name).join(', ')}`;
+      minimap.style.display = 'block';
+    };
+    const drawMinimapShip = (shipX: number, shipZ: number) => {
+      if (!worldMap || !miniBase) return;
+      miniCtx.putImageData(miniBase, 0, 0);
+      const G = worldMap.settings.grid, half = Math.floor(G / 2), cell = MINI / G;
+      const px = (shipX / worldMap.tileM + half) * cell, py = (shipZ / worldMap.tileM + half) * cell;
+      miniCtx.fillStyle = '#ffffff';
+      miniCtx.strokeStyle = '#0f172a';
+      miniCtx.beginPath();
+      miniCtx.arc(Math.max(2, Math.min(MINI - 2, px)), Math.max(2, Math.min(MINI - 2, py)), 3, 0, Math.PI * 2);
+      miniCtx.fill();
+      miniCtx.stroke();
+    };
     type Hud = { root: HTMLDivElement; name: HTMLDivElement; chip: HTMLSpanElement; hp: HTMLDivElement; armor: HTMLDivElement; info: HTMLDivElement; cache: Record<string, string> };
     const huds = new Map<string, Hud>();
     const ensureHud = (c: CreatureRuntimeInstance): Hud => {
@@ -554,7 +612,8 @@ export const Tactical3DView: React.FC<Props> = ({ engine, selectedCreatureId, se
       raycaster.setFromCamera(ndc, camera);
       // Waypoint placement first (N held)
       const waterHit = raycaster.intersectObject(water, false)[0];
-      if (waterHit && live.current.onWaterClick) {
+      const islandHit = raycaster.intersectObjects(islandGroup.children, false)[0];
+      if (waterHit && live.current.onWaterClick && !(islandHit && islandHit.distance < waterHit.distance)) {
         const pxPerM = 1 / M(1);
         if (live.current.onWaterClick(waterHit.point.x * pxPerM, waterHit.point.z * pxPerM, e.shiftKey)) return;
       }
@@ -636,6 +695,11 @@ export const Tactical3DView: React.FC<Props> = ({ engine, selectedCreatureId, se
         cl.mesh.position.z = controls.target.z + wrap(wz - controls.target.z);
       }
       grid.position.set(Math.round(controls.target.x / tileM) * tileM, 0.5, Math.round(controls.target.z / tileM) * tileM);
+
+      // Islands: rebuild when toggled / map changes; minimap ship marker
+      const key = L.islands?.enabled ? `on:${L.islands.mapIndex}` : 'off';
+      if (key !== islandsKey) { islandsKey = key; rebuildIslands(L.islands); }
+      if (worldMap && frame % 8 === 0) drawMinimapShip(ship.x, ship.z);
 
       // Weapon mounts
       for (const slot of b.slots) {

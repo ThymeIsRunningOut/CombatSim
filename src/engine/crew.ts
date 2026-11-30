@@ -633,7 +633,7 @@ export function tickCrewSimulation(
     const timerKey = '_crewAttackTimer';
     (creature as any)[timerKey] = ((creature as any)[timerKey] || 0) + dt;
 
-    const attackInterval = 1 / Math.max(0.1, config.damageFrequency);
+    const attackInterval = def.crewAttackInterval ?? (1 / Math.max(0.1, config.damageFrequency));
     if ((creature as any)[timerKey] >= attackInterval) {
       (creature as any)[timerKey] = 0;
 

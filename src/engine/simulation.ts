@@ -826,6 +826,7 @@ export class SimulationEngine {
    * ammo, creatures and the loadout are kept.
    */
   resetBehemoth() {
+    this.crewDamagePool = 0;
     const b = this.behemoth;
     b.hullHp = b.maxHullHp;
     b.engineHp = b.maxEngineHp ?? DEFAULT_ENGINE_HP;
@@ -2139,12 +2140,15 @@ export class SimulationEngine {
 
     if (target === 'crew') {
       const crewHp = this.behemoth.crewMemberHp || CREW_HP;
-      const killed = Math.min(this.behemoth.crew, Math.max(1, Math.round(ev.damage / crewHp)));
+      // Crew damage builds up: one crewmember dies per crewMemberHp of accumulated damage (was: at least 1 per strike)
+      this.crewDamagePool += ev.damage;
+      const killed = Math.min(this.behemoth.crew, Math.floor(this.crewDamagePool / crewHp));
+      this.crewDamagePool -= killed * crewHp;
       this.behemoth.crew -= killed;
       this.stats.crewLost += killed;
       this.behemoth.hullHitFlash = 0.4;
       this.enforceCrewCap();
-      this.addLog(`${creature.name} struck the crew: ${killed} lost (${this.behemoth.crew}/${this.behemoth.maxCrew} remain).`, 'danger');
+      if (killed > 0) this.addLog(`${creature.name} struck the crew: ${killed} lost (${this.behemoth.crew}/${this.behemoth.maxCrew} remain).`, 'danger');
       return;
     }
 
@@ -2501,7 +2505,10 @@ export class SimulationEngine {
 
     if (ev.target === 'crew') {
       const crewHp = this.behemoth.crewMemberHp || CREW_HP;
-      const killed = Math.min(this.behemoth.crew, Math.max(1, Math.round(ev.damage / crewHp)));
+      // Crew damage builds up: one crewmember dies per crewMemberHp of accumulated damage (was: at least 1 per strike)
+      this.crewDamagePool += ev.damage;
+      const killed = Math.min(this.behemoth.crew, Math.floor(this.crewDamagePool / crewHp));
+      this.crewDamagePool -= killed * crewHp;
       this.behemoth.crew -= killed;
       this.stats.crewLost += killed;
       this.behemoth.hullHitFlash = 0.35;
@@ -2706,6 +2713,8 @@ export class SimulationEngine {
 
   /** Who is dealing the damage currently being applied (for Neutral retaliation). Turrets/crew = Behemoth. */
   damageSource: { kind: 'behemoth' | 'creature'; id: string | null } = { kind: 'behemoth', id: null };
+  /** Crew damage from strikes not yet enough to kill a crewmember (carried between strikes; cleared on reset). */
+  crewDamagePool = 0;
 
   /** Sets a creature's aggression meter (manual slider) and updates its state immediately. */
   setCreatureAggression(creatureId: string, value: number) {
@@ -3259,6 +3268,7 @@ export class SimulationEngine {
   }
 
   reset() {
+    this.crewDamagePool = 0;
     // Reseed so every reset replays the same random sequence for identical inputs
     setSeed(getSeed());
     this.vesselCenter.x = 500;

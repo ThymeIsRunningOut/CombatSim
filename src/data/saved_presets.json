@@ -1,7 +1,7 @@
 {
   "version": "1.0",
   "units": "metric-v2",
-  "timestamp": "2026-11-26T16:50:08.188Z",
+  "timestamp": "2026-11-28T14:56:12.587Z",
   "weapons": [
     {
       "id": "gatling_gun",
@@ -116,20 +116,20 @@
       "chargeWindup": 1,
       "strikeDuration": 1,
       "strikeCooldown": 3.2,
-      "strikeDamageRate": 33,
+      "strikeDamageRate": 9,
       "strikeStunChance": 0.4,
       "strikeStunDuration": 2,
       "strikeRamMass": 9,
       "canShootDeck": true,
       "spikeCount": 5,
-      "spikeDamage": 30,
+      "spikeDamage": 4.5,
       "scrapeCausesTilt": false,
       "dodgeChance": 0.95,
       "dodgeReactionTime": 0.15,
       "dodgeSpeedMultiplier": 3,
       "deckAttackRange": 692.3,
       "attackTarget": "hull",
-      "spikeHullDamage": 4,
+      "spikeHullDamage": 3,
       "attackTargets": [
         "hull",
         "buildings",
@@ -144,7 +144,8 @@
       "barrierCooldown": 12,
       "crowdDispersion": 32,
       "aggressionStart": 80,
-      "barrierDuration": 4
+      "barrierDuration": 4,
+      "crewAttackInterval": 120
     },
     {
       "id": "dreadlot",
@@ -155,7 +156,7 @@
       "armorClass": 4,
       "energyResistance": 0.42,
       "quantity": 1,
-      "movementSpeed": 11,
+      "movementSpeed": 10,
       "acceleration": 42,
       "deceleration": 26,
       "turningRate": 26,
@@ -204,7 +205,7 @@
       "chargeWindup": 1.2,
       "strikeDuration": 0.5,
       "strikeCooldown": 2,
-      "strikeDamageRate": 20,
+      "strikeDamageRate": 0.8,
       "strikeStunChance": 0.05,
       "strikeStunDuration": 0.5,
       "strikeRamMass": 1,
@@ -224,7 +225,8 @@
       "dodgeSpeedMultiplier": 3.5,
       "aggressionStart": 80,
       "waveCount": 3,
-      "waveTriggerPct": 0.5
+      "waveTriggerPct": 0.5,
+      "crewAttackInterval": 120
     },
     {
       "id": "aetherfin",
@@ -259,7 +261,7 @@
       "depthsDuration": 3,
       "attackDuration": 7,
       "drainTargetCount": 4,
-      "drainRatePct": 4,
+      "drainRatePct": 0.45,
       "drainStunChance": 0.1,
       "drainStunDuration": 10,
       "drainStunCount": 1,
@@ -2175,7 +2177,7 @@
           "squadAssaultDuration": 2.2,
           "groupMinSize": 3,
           "groupMaxSize": 5,
-          "crewAttackChance": 0.6,
+          "crewAttackChance": 0.2,
           "regroupDuration": 2.2,
           "reactionCooldown": 2,
           "regroupAngleOffset": 150,
@@ -2224,8 +2226,8 @@
           "x": 480,
           "y": 200,
           "stateId": "state_group_assault",
-          "crewAttackChance": 0.6,
-          "damage": 45,
+          "crewAttackChance": 0.2,
+          "damage": 1.9,
           "nextNodeId": "node_v_post_scatter"
         },
         {
@@ -2585,7 +2587,7 @@
           "x": 980,
           "y": 200,
           "stateId": "state_tail_scrape",
-          "damage": 28,
+          "damage": 18,
           "damageType": "Physical",
           "damageTarget": "hull",
           "cooldown": 0.6,

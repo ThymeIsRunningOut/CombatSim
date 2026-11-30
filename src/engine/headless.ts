@@ -26,6 +26,9 @@ export interface HeadlessRunOptions {
    *  face them. Both 0 / undefined = stationary. */
   turnDegPerSec?: number;
   speedKts?: number;
+  /** Restore every deck building and weapon mount to full health each tick: pure kill time, without the creature
+   *  burning out the deck (the hull never sinks either way). */
+  keepDeckAlive?: boolean;
 }
 
 export type HeadlessOutcome = 'killed' | 'escaped' | 'timeout';
@@ -97,6 +100,10 @@ export function runHeadless(setup: HeadlessSetup, opts: HeadlessRunOptions): Hea
       e.vesselCenter.y += Math.sin(h) * sailPx;
     }
     e.tick(DT);
+    if (opts.keepDeckAlive) {
+      for (const b of e.behemoth.buildingSlots) b.health = b.maxHealth;
+      for (const w of e.behemoth.slots) w.health = w.maxHealth;
+    }
     const c = e.creatures[0];
     if (firstHit === null && c && (c.hp + c.physicalArmor) < maxHp) firstHit = e.timeElapsed;
     peakTilt = Math.max(peakTilt, Math.abs(e.behemoth.tiltAngle));

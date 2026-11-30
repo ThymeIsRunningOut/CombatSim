@@ -1,0 +1,36 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Island preview</title>
+<style>body{margin:0;background:#8fcde6;overflow:hidden;font:12px ui-monospace,monospace}#l{position:absolute;left:8px;top:8px;background:#0f172acc;color:#e2e8f0;padding:6px 8px;border-radius:6px}</style></head>
+<body><div id="l">Island gallery (dev preview) — drag to orbit. ?seed=N</div>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { buildIsland } from '/src/components/three/islandModels.ts';
+import { BIOMES } from '/src/engine/worldgen.ts';
+const seed = +(new URLSearchParams(location.search).get('seed') ?? 1);
+const r = new THREE.WebGLRenderer({ antialias: true }); r.setSize(innerWidth, innerHeight); document.body.appendChild(r.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color('#8fcde6');
+const cam = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 10, 40000);
+const ctl = new OrbitControls(cam, r.domElement);
+scene.add(new THREE.HemisphereLight('#e4f3ff', '#1b3a40', 1.1));
+const sun = new THREE.DirectionalLight('#ffffff', 1.7); sun.position.set(0.6, 1.4, 0.35); scene.add(sun);
+const water = new THREE.Mesh(new THREE.PlaneGeometry(40000, 40000), new THREE.MeshLambertMaterial({ color: '#2aa6b0', transparent: true, opacity: 0.72, depthWrite: false }));
+water.rotation.x = -Math.PI / 2; water.renderOrder = -1; scene.add(water);
+const bed = new THREE.Mesh(new THREE.PlaneGeometry(40000, 40000), new THREE.MeshBasicMaterial({ color: '#1f6e74' })); bed.rotation.x = -Math.PI / 2; bed.position.y = -80; scene.add(bed);
+const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+const T = 2500, cols = 4;
+const list = [...BIOMES.map((b, i) => [b.name, i]), ['Desert', 6]];
+list.forEach(([name, bi], k) => {
+  const spec = { id: k, gx: 0, gy: 0, mapX: 0, mapY: 0, biome: bi, biomeName: name, group: k, neighbors: 0, seed: seed * 1000 + k * 7 + (k === 7 ? 3 : 0), x0: 0, y0: 0 };
+  const isl = buildIsland(spec, T);
+  const m = new THREE.Mesh(isl.geometry, mat);
+  m.position.set((k % cols) * 2200, 0, Math.floor(k / cols) * 2400); m.rotation.y = isl.yaw; scene.add(m);
+  // ship-length reference bar (505 m)
+  const bar = new THREE.Mesh(new THREE.BoxGeometry(505, 20, 70), new THREE.MeshLambertMaterial({ color: '#dddddd' }));
+  bar.position.set(m.position.x, 10, m.position.z + 950); scene.add(bar);
+});
+ctl.target.set(3300, 0, 1200); cam.position.set(3300, 3200, 5200);
+(function loop() { requestAnimationFrame(loop); ctl.update(); r.render(scene, cam); })();
+addEventListener('resize', () => { r.setSize(innerWidth, innerHeight); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); });
+window.__ready = true;
+</script></body></html>

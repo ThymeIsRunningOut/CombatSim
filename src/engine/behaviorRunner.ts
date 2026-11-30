@@ -1464,7 +1464,7 @@ export function tickCreatureBehavior(
                 target: targetCrew ? 'crew' : 'buildings',
                 targetSlotId: grp.targetSlotId || undefined,
                 isCrewStrike: targetCrew,
-                damage: Math.round(strikeDmg / Math.max(1, grp.entityIndices.length)),
+                damage: strikeDmg / Math.max(1, grp.entityIndices.length), // no rounding: small per-unit damage must still count
                 stunChance: def.strikeStunChance || 0.1,
                 stunDuration: def.strikeStunDuration || 1.5,
                 ramMass: 0.5,
@@ -1789,7 +1789,7 @@ export function tickCreatureBehavior(
                   target: targetCrew ? 'crew' : (slot ? 'buildings' : 'hull'),
                   targetSlotId: grp.targetSlotId || undefined,
                   isCrewStrike: targetCrew,
-                  damage: Math.round(strikeDmg / Math.max(1, grp.entityIndices.length)),
+                  damage: strikeDmg / Math.max(1, grp.entityIndices.length), // no rounding: small per-unit damage must still count
                   stunChance: def.strikeStunChance || 0.1,
                   stunDuration: def.strikeStunDuration || 1.5,
                   ramMass: 0.5,

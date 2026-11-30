@@ -112,6 +112,7 @@ export interface CreatureDef {
   armorClass: number;        // Flat damage absorption per projectile
   energyResistance: number;  // 0.0 to 1.0 (percentile reduction)
   quantity: number;          // 1 for single behemoth-class, >1 for swarms (swarms with waves: units per wave)
+  crewAttackInterval?: number; // s between this creature's attacks on deck crew (strike / snatch); default 1 / crewConfig.damageFrequency
   waveCount?: number;        // swarms: number of waves of `quantity` units (default 1). HP bar covers all waves
   waveTriggerPct?: number;   // swarms: next wave launches when the current units alive drop to this share of `quantity` (0–1, default 0.25)
   crowdDispersion?: number;  // Swarm crowd dispersion / separation distance in m (default: 61.5). Controls spread and AOE exposure (e.g. Grenade Launcher).

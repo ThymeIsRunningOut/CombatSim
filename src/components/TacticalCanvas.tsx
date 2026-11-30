@@ -78,6 +78,19 @@ export const TacticalCanvas: React.FC<TacticalCanvasProps> = ({
     try { return localStorage.getItem('combatsim_view_3d') === '1'; } catch { return false; }
   });
   const [follow3D, setFollow3D] = useState<boolean>(true);
+  // Procedural islands in the 3D view (visual only; src/engine/worldgen.ts). Remembered per browser.
+  const [islandsOn, setIslandsOn] = useState<boolean>(() => {
+    try { return localStorage.getItem('combatsim_islands') !== '0'; } catch { return true; }
+  });
+  const [islandMap, setIslandMap] = useState<number>(() => {
+    try { const v = parseInt(localStorage.getItem('combatsim_island_map') ?? '5', 10); return Number.isFinite(v) && v >= 0 ? v : 5; } catch { return 5; }
+  });
+  const toggleIslands = () => setIslandsOn((v) => { try { localStorage.setItem('combatsim_islands', v ? '0' : '1'); } catch { /* ignore */ } return !v; });
+  const changeIslandMap = (v: number) => {
+    const n = Math.max(0, Math.min(9999, Math.floor(v) || 0));
+    setIslandMap(n);
+    try { localStorage.setItem('combatsim_island_map', String(n)); } catch { /* ignore */ }
+  };
   const view3DRef = useRef(view3D);
   view3DRef.current = view3D;
   const toggleView3D = (on: boolean) => {
@@ -132,6 +145,11 @@ export const TacticalCanvas: React.FC<TacticalCanvasProps> = ({
   const [isHoldingNUI, setIsHoldingNUI] = useState<boolean>(false);
   const [isShiftActiveUI, setIsShiftActiveUI] = useState<boolean>(false);
   const [isCombatLogFolded, setIsCombatLogFolded] = useState<boolean>(false);
+  // Fold the whole left Behemoth panel (crew, speed, benchmark) to its header; remembered per browser
+  const [crewPanelFolded, setCrewPanelFolded] = useState<boolean>(() => {
+    try { return localStorage.getItem('combatsim_crew_folded') === '1'; } catch { return false; }
+  });
+  const toggleCrewPanel = () => setCrewPanelFolded((v) => { try { localStorage.setItem('combatsim_crew_folded', v ? '0' : '1'); } catch { /* ignore */ } return !v; });
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -2149,6 +2167,34 @@ export const TacticalCanvas: React.FC<TacticalCanvasProps> = ({
                 Follow
               </button>
             )}
+            {view3D && (
+              <>
+                <button
+                  type="button"
+                  onClick={toggleIslands}
+                  className={`px-2 py-0.5 rounded border transition-all ${
+                    islandsOn ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-300 font-bold' : 'bg-slate-900 border-slate-800 text-slate-500 hover:text-slate-300'
+                  }`}
+                  title="Procedural islands (WorldGen islands + biomes, 10x10 tiles of 2.5 km around the start tile). Visual only: no collision."
+                >
+                  Islands
+                </button>
+                {islandsOn && (
+                  <span className="flex items-center gap-0.5 text-slate-400" title="WorldGen map index (same index = same islands as the original map)">
+                    <button type="button" onClick={() => changeIslandMap(islandMap - 1)} className="px-1 rounded border border-slate-800 bg-slate-900 hover:text-slate-200">−</button>
+                    <input
+                      type="number"
+                      min={0}
+                      value={islandMap}
+                      onChange={(e) => changeIslandMap(Number(e.target.value))}
+                      onKeyDown={(e) => e.stopPropagation()}
+                      className="w-10 bg-slate-900 border border-slate-800 rounded px-1 text-center text-slate-200 [appearance:textfield]"
+                    />
+                    <button type="button" onClick={() => changeIslandMap(islandMap + 1)} className="px-1 rounded border border-slate-800 bg-slate-900 hover:text-slate-200">+</button>
+                  </span>
+                )}
+              </>
+            )}
           </div>
 
           {/* World Tiles Toolbar */}
@@ -2465,9 +2511,9 @@ export const TacticalCanvas: React.FC<TacticalCanvasProps> = ({
         <div className="flex items-center justify-between border-b border-slate-800/80 pb-1.5">
           <span className="text-[10px] font-mono font-bold text-slate-300 uppercase tracking-wider flex items-center gap-1.5">
             <Users className="w-3.5 h-3.5 text-cyan-400" />
-            CREW ACTIONS
+            {crewPanelFolded ? 'BEHEMOTH' : 'CREW ACTIONS'}
           </span>
-          <span className={`text-[10px] font-mono font-bold px-1.5 py-0.2 rounded uppercase border ${
+          <span className={`ml-auto text-[10px] font-mono font-bold px-1.5 py-0.2 rounded uppercase border ${
             engine.behemoth.crewStance === 'neutral'
               ? 'text-sky-400 bg-sky-950/60 border-sky-800/50'
               : engine.behemoth.crewStance === 'hide'
@@ -2476,8 +2522,17 @@ export const TacticalCanvas: React.FC<TacticalCanvasProps> = ({
           }`}>
             {engine.behemoth.crewStance}
           </span>
+          <button
+            type="button"
+            onClick={toggleCrewPanel}
+            className="p-0.5 rounded text-slate-400 hover:text-cyan-300 hover:bg-slate-800 transition-colors shrink-0 ml-1"
+            title={crewPanelFolded ? 'Expand Behemoth controls' : 'Fold Behemoth controls (crew, speed, benchmark)'}
+          >
+            {crewPanelFolded ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronUp className="w-3.5 h-3.5" />}
+          </button>
         </div>
 
+        {!crewPanelFolded && (<>
         {/* Crew Stance Action Buttons (Column) */}
         <div className="flex flex-col gap-1.5 font-mono text-xs">
           <button
@@ -2574,6 +2629,7 @@ export const TacticalCanvas: React.FC<TacticalCanvasProps> = ({
             </div>
           </div>
         </div>
+
 
         {/* 3. Behemoth Navigation Speed & Gear Controls */}
         <div className="pt-2 border-t border-slate-800/80 flex flex-col gap-1.5 font-mono text-[11px]">
@@ -2940,11 +2996,12 @@ export const TacticalCanvas: React.FC<TacticalCanvasProps> = ({
             </div>
           )}
         </div>
+        </>)}
       </div>
 
       {/* 3. RIGHT COLUMN: Tactical Action & Cooldown Log - Slim, fits under threat bar, foldable */}
-      <div className={`absolute top-24 right-4 z-20 pointer-events-auto flex flex-col w-48 sm:w-52 md:w-56 bg-slate-950/90 border border-slate-800/80 backdrop-blur-md rounded-xl shadow-2xl overflow-hidden transition-all duration-200 ${
-        isCombatLogFolded ? 'max-h-9' : 'max-h-[calc(100%-110px)]'
+      <div className={`absolute top-12 right-2 z-20 pointer-events-auto flex flex-col w-40 sm:w-44 md:w-48 bg-slate-950/90 border border-slate-800/80 backdrop-blur-md rounded-xl shadow-2xl overflow-hidden transition-all duration-200 ${
+        isCombatLogFolded ? 'max-h-9' : 'max-h-[calc(100%-190px)]'
       }`}>
         <div className="flex items-center justify-between text-[10px] font-mono font-bold text-slate-400 uppercase tracking-wider border-b border-slate-800/80 px-2 py-1.5 bg-slate-900/50">
           <div className="flex items-center gap-1.5 text-slate-300 min-w-0">
@@ -3040,6 +3097,7 @@ export const TacticalCanvas: React.FC<TacticalCanvasProps> = ({
             return true;
           }}
           followShip={follow3D}
+          islands={{ enabled: islandsOn, mapIndex: islandMap }}
         />
       )}
 
