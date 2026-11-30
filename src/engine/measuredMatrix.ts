@@ -19,6 +19,12 @@ export const MEASURED_TURN_DEG_PER_S = 1;
 export const MEASURED_SPEED_KTS = 5;
 /** Measurement method version: part of the fingerprint, so results from an older method show as stale. */
 const MEASURED_METHOD = 'sailing-v1';
+/**
+ * Version of the combat rules / AI code the results were measured with. Bump it whenever a code change alters kill
+ * times without changing any stat (damage rules in math.ts, behavior runtime, aggression, measuring method):
+ * older runs then show as stale and stop calibrating the Predicted matrix.
+ */
+export const MEASURED_RULES_VERSION = '2026-11-30';
 export const measuredTurnForSeed = (seed: number) => (seed % 2 === 1 ? 1 : -1) * MEASURED_TURN_DEG_PER_S;
 
 export interface MeasuredCell {
@@ -39,6 +45,8 @@ export interface MeasuredMatrix {
   formulaAtRun?: Record<string, number>;
   /** True when the run kept the deck alive (pure kill time; creatures could not burn out mounts / buildings). */
   keepDeckAlive?: boolean;
+  /** MEASURED_RULES_VERSION at run time (missing on runs made before Nov 30 2026). */
+  rulesVersion?: string;
   /** Codename of the deck used per weapon (ALL GATLINGS ...), or 'default mounts'. */
   decks?: Record<string, string>;
 }
@@ -114,7 +122,7 @@ export function runMeasuredMatrix(
         ttkMax: a.ttk.length ? Number(Math.max(...a.ttk).toFixed(1)) : null,
       };
     }
-    onDone({ fingerprint, ranAt: new Date().toLocaleString(), cells, keepDeckAlive, decks: Object.fromEntries(Object.entries(decks).map(([k, d]) => [k, d.name])) });
+    onDone({ fingerprint, ranAt: new Date().toLocaleString(), rulesVersion: MEASURED_RULES_VERSION, cells, keepDeckAlive, decks: Object.fromEntries(Object.entries(decks).map(([k, d]) => [k, d.name])) });
   };
   setTimeout(step, 0);
   return () => { cancelled = true; };

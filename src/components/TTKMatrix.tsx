@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { coneHalfAngleDeg } from '../engine/weapons';
 import { CombatConfig, WeaponDef, CreatureDef, TTKResult, TTKThresholds, HateMatrix, DeckLoadoutPreset } from '../types/combat';
 import { CreatureBehaviorTree } from '../types/behavior';
-import { MeasuredMatrix, runMeasuredMatrix, measuredFingerprint, cellKey, MEASURED_SEEDS, MEASURED_MAX_SECONDS, MEASURED_TURN_DEG_PER_S, MEASURED_SPEED_KTS } from '../engine/measuredMatrix';
+import { MeasuredMatrix, runMeasuredMatrix, measuredFingerprint, cellKey, MEASURED_RULES_VERSION, MEASURED_SEEDS, MEASURED_MAX_SECONDS, MEASURED_TURN_DEG_PER_S, MEASURED_SPEED_KTS } from '../engine/measuredMatrix';
 import { generateTTKMatrix, DEFAULT_TTK_THRESHOLDS, RATIO_BANDS, formatShotsToKill } from '../engine/analytics';
 import { Shield, Zap, Flame, Clock, Target, AlertCircle, CheckCircle2, XCircle, Sliders, RotateCcw } from 'lucide-react';
 
@@ -76,7 +76,26 @@ export const TTKMatrix: React.FC<TTKMatrixProps> = ({
   const [measureProgress, setMeasureProgress] = useState<{ done: number; total: number } | null>(null);
   const cancelMeasureRef = useRef<(() => void) | null>(null);
   useEffect(() => () => cancelMeasureRef.current?.(), []);
-  const measuredFresh = !!measured && measured.fingerprint === fingerprint;
+  // Runs from older combat rules are stale even if the stats match, and don't calibrate the prediction.
+  // Runs made before rules versions existed are adopted once if they match the current stats exactly.
+  const rulesCurrent = (m: MeasuredMatrix | null | undefined) => !!m && m.rulesVersion === MEASURED_RULES_VERSION;
+  useEffect(() => {
+    const stamp = (m: MeasuredMatrix) => (!m.rulesVersion && m.fingerprint === fingerprint ? { ...m, rulesVersion: MEASURED_RULES_VERSION } : m);
+    const m2 = measured ? stamp(measured) : null;
+    const h2 = history.map(stamp);
+    if (m2 === measured && h2.every((x, i) => x === history[i])) return;
+    setMeasured(m2); setHistory(h2);
+    try {
+      if (m2) localStorage.setItem(MEASURED_STORAGE_KEY, JSON.stringify(m2));
+      localStorage.setItem(MEASURED_HISTORY_KEY, JSON.stringify(h2));
+    } catch {}
+  }, [fingerprint]); // eslint-disable-line react-hooks/exhaustive-deps
+  const measuredFresh = !!measured && measured.fingerprint === fingerprint && rulesCurrent(measured);
+  const measuredStale = !!measured && !measuredFresh;
+  const staleReason = measured && measured.rulesVersion !== MEASURED_RULES_VERSION && measured.fingerprint !== fingerprint
+    ? 'stats and combat rules changed' : measured && !rulesCurrent(measured) ? 'combat rules changed' : 'stats changed';
+  // Calibration only uses runs measured with the current rules
+  const calHistory = history.filter(rulesCurrent);
   const startMeasure = () => {
     cancelMeasureRef.current?.();
     // Formula values at run time: the calibration factor for each cell is measured / formula
@@ -93,7 +112,7 @@ export const TTKMatrix: React.FC<TTKMatrixProps> = ({
         setMeasured(m);
         setMeasureProgress(null);
         cancelMeasureRef.current = null;
-        const h = [m, ...history.filter((x) => x.fingerprint !== m.fingerprint)].slice(0, MEASURED_HISTORY_MAX);
+        const h = [m, ...history.filter((x) => x.fingerprint !== m.fingerprint && rulesCurrent(x))].slice(0, MEASURED_HISTORY_MAX);
         setHistory(h);
         try {
           localStorage.setItem(MEASURED_STORAGE_KEY, JSON.stringify(m));
@@ -189,7 +208,7 @@ export const TTKMatrix: React.FC<TTKMatrixProps> = ({
    */
   const calibrationFor = (k: string): { factor: number; runs: number } | null => {
     let num = 0, den = 0, runs = 0;
-    history.forEach((h, age) => {
+    calHistory.forEach((h, age) => {
       const c = h.cells[k]; const f0 = h.formulaAtRun?.[k];
       if (!c || !f0 || c.kills === 0 || c.ttkMean === null) return;
       const w = Math.pow(0.5, age);
@@ -199,7 +218,7 @@ export const TTKMatrix: React.FC<TTKMatrixProps> = ({
   };
   const calibratedResult = (r: TTKResult): TTKResult => {
     const k = cellKey(r.weaponId, r.creatureId);
-    const latest = history[0] ?? measured;
+    const latest = calHistory[0] ?? (rulesCurrent(measured) ? measured : null);
     const m = latest?.cells[k];
     const f0 = latest?.formulaAtRun?.[k];
     if (!m || !f0) return r;
@@ -212,12 +231,13 @@ export const TTKMatrix: React.FC<TTKMatrixProps> = ({
       status: m.kills < m.runs ? 'INEFFECTIVE' : r.status === 'IMMUNE' ? 'EFFECTIVE' : r.status, shotsToKill: m.kills < m.runs ? 0 : r.shotsToKill,
       ...(m.kills < m.runs ? { penetrationRatio: 1 } : {}) };
   };
-  const isCalibrated = matrixMode === 'simulated' && calibrate && (history.length > 0 || !!measured?.formulaAtRun);
+  const isCalibrated = matrixMode === 'simulated' && calibrate && (calHistory.length > 0 || (rulesCurrent(measured) && !!measured?.formulaAtRun));
   const matrix: TTKResult[][] = matrixMode === 'measured' && measured
     ? analytic.map((row) => row.map((r) => measuredResult(r) ?? r))
     : isCalibrated
     ? analytic.map((row) => row.map((r) => calibratedResult(r)))
     : analytic;
+  const showStale = matrixMode === 'measured' && measuredStale && !measureProgress;
   const measuredCellInfo = (r: TTKResult) => measured?.cells[cellKey(r.weaponId, r.creatureId)];
 
   // Ratio bands: each creature column is judged against its fastest weapon (stable when decks / HP change)
@@ -295,7 +315,9 @@ export const TTKMatrix: React.FC<TTKMatrixProps> = ({
             <div className="text-[10px] text-slate-400 mt-0.5">
               {matrixMode === 'simulated'
                 ? isCalibrated
-                  ? `Predicted: formula calibrated by the last ${history.length} measured run${history.length === 1 ? '' : 's'}`
+                  ? `Predicted: formula calibrated by the last ${calHistory.length} measured run${calHistory.length === 1 ? '' : 's'}`
+                  : history.length > calHistory.length && calHistory.length === 0
+                  ? 'Formula estimate (old runs ignored: combat rules changed; re-measure to calibrate)'
                   : 'Formula estimate (run Measured once to calibrate)'
                 : 'Theoretical Continuous Fire'}
             </div>
@@ -317,7 +339,7 @@ export const TTKMatrix: React.FC<TTKMatrixProps> = ({
               )}
               {measured && !measureProgress && (
                 <span className={measuredFresh ? 'text-slate-500' : 'text-amber-300'}>
-                  {measuredFresh ? 'measured = current stats' : 'stats changed since last measure'}
+                  {measuredFresh ? 'measured = current stats' : `${staleReason} since last measure`}
                 </span>
               )}
             </div>
@@ -392,6 +414,14 @@ export const TTKMatrix: React.FC<TTKMatrixProps> = ({
           </button>
         </div>
 
+        {showStale && measured && (
+          <div className="mb-2 flex items-center gap-2 rounded border border-amber-500/60 bg-amber-950/40 px-2 py-1.5 text-[10px] text-amber-200">
+            <AlertCircle className="w-3 h-3 text-amber-400 shrink-0" />
+            <span><span className="font-bold">Re-run needed:</span> {staleReason} since {measured.ranAt}.</span>
+            <button type="button" onClick={startMeasure} className="ml-auto px-1.5 py-0.5 rounded bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold">Re-run</button>
+          </div>
+        )}
+
         {/* Matrix Grid */}
         <div className="overflow-x-auto rounded-lg border border-slate-800 bg-slate-950/90 shadow-xl">
           <table className="w-full text-left border-collapse text-[11px]">
@@ -438,7 +468,8 @@ export const TTKMatrix: React.FC<TTKMatrixProps> = ({
                         onClick={() => setSelectedCell(res)}
                         className={`p-2 text-center border-l border-slate-800/80 cursor-pointer transition-all border ${
                           style.bg
-                        } ${isSelected ? 'ring-1 ring-cyan-400' : ''}`}
+                        } ${isSelected ? 'ring-1 ring-cyan-400' : ''} ${showStale ? 'opacity-35 grayscale' : ''}`}
+                        title={showStale ? 'Stale result: re-run Measured' : undefined}
                       >
                         <div className={`text-xs font-black ${style.text}`}>
                           {res.timeToKillSeconds}s
@@ -666,7 +697,7 @@ export const TTKMatrix: React.FC<TTKMatrixProps> = ({
           </label>
           {measured && (
             <span className={measuredFresh ? 'text-slate-400' : 'text-amber-300'}>
-              {measuredFresh ? `Up to date · ${measured.ranAt}${measured.keepDeckAlive ? ' · deck kept alive' : ''}` : `Stale: settings changed since ${measured.ranAt}. Re-run to refresh.`}
+              {measuredFresh ? `Up to date · ${measured.ranAt}${measured.keepDeckAlive ? ' · deck kept alive' : ''}` : `Stale: ${staleReason} since ${measured.ranAt}. Re-run to refresh.`}
             </span>
           )}
           {!measured && !measureProgress && <span className="text-slate-500">Not run yet. Takes about a minute; the page stays usable.</span>}
@@ -684,6 +715,15 @@ export const TTKMatrix: React.FC<TTKMatrixProps> = ({
           {measured?.decks && (
             <span className="text-slate-500">Decks: {Object.values(measured.decks).join(' · ')}</span>
           )}
+        </div>
+      )}
+
+      {showStale && measured && (
+        <div className="mb-3 flex flex-wrap items-center gap-3 rounded-xl border border-amber-500/60 bg-amber-950/40 px-4 py-3 text-sm font-mono text-amber-200">
+          <AlertCircle className="w-4 h-4 text-amber-400" />
+          <span className="font-bold">Re-run needed.</span>
+          <span className="text-amber-300/90">These results are from {measured.ranAt}; {staleReason} since then, so the greyed-out numbers are out of date.</span>
+          <button type="button" onClick={startMeasure} className="ml-auto px-3 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold">Re-run now</button>
         </div>
       )}
 
@@ -762,7 +802,8 @@ export const TTKMatrix: React.FC<TTKMatrixProps> = ({
                       onClick={() => setSelectedCell(res)}
                       className={`p-4 text-center border-l border-slate-800/80 cursor-pointer transition-all border ${
                         style.bg
-                      } ${style.glow} ${isSelected ? 'ring-2 ring-cyan-400 z-10' : ''}`}
+                      } ${showStale ? 'opacity-35 grayscale' : style.glow} ${isSelected ? 'ring-2 ring-cyan-400 z-10' : ''}`}
+                      title={showStale ? 'Stale result: re-run Measured' : undefined}
                     >
                       <div className="flex items-baseline justify-center gap-1">
                         <span className={`text-xl font-black ${style.text}`}>
