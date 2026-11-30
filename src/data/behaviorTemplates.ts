@@ -205,7 +205,7 @@ export const DEFAULT_BEHAVIOR_TEMPLATES: Record<string, CreatureBehaviorTree> = 
         y: 200,
         stateId: 'state_group_assault',
         crewAttackChance: 0.2,
-        damage: 1.9,
+        damage: 1.0,
         nextNodeId: 'node_v_post_scatter'
       },
       {
