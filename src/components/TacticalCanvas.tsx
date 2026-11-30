@@ -905,7 +905,7 @@ export const TacticalCanvas: React.FC<TacticalCanvasProps> = ({
           ? 'rgba(100, 116, 139, 0.20)'
           : isLosingContact
           ? 'rgba(245, 158, 11, 0.40)'
-          : creature.aggression >= 60
+          : creature.aggressionState === 'pursue'
           ? 'rgba(239, 68, 68, 0.25)'
           : 'rgba(234, 179, 8, 0.15)';
         ctx.lineWidth = isLosingContact ? 1.5 : 1;

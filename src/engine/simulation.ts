@@ -16,7 +16,7 @@ import {
 } from '../types/combat';
 import {
   DEFAULT_COMBAT_CONFIG, BEHEMOTH_ID, hates, hatesIds, aggressionStateFor, creatureAttackTargets, CRUISE_SPEED_KTS, OVERDRIVE_SPEED_KTS, AGGRESSION_DEFAULTS, HP_LOSS_TRIGGER, HP_LOSS_AGGRESSION_MUL, AGGRESSION_PER_DAMAGE_PCT, RETREAT_HOLD_FRACTION,
-  OUT_OF_RADIUS_SECONDS, OUT_OF_RADIUS_AGGRESSION_DROP, CREATURE_AGGRESSION_START, RETALIATE_SECONDS,
+  OUT_OF_RADIUS_SECONDS, OUT_OF_RADIUS_AGGRESSION_DROP, CREATURE_AGGRESSION_START, RETALIATE_SECONDS, CREATURE_AGGRESSION_THRESHOLDS, CREATURE_RETREAT_HP_LOSS,
 } from './relations';
 
 /** A retreating creature leaves the battle beyond this multiple of its aggro radius from the Behemoth. */
@@ -377,7 +377,7 @@ export class SimulationEngine {
       stage: 'Underwater',
       stageTimer: 0,
       aggression: def.aggressionStart ?? CREATURE_AGGRESSION_START,
-      aggressionState: aggressionStateFor(def.aggressionStart ?? CREATURE_AGGRESSION_START, def),
+      aggressionState: aggressionStateFor(def.aggressionStart ?? CREATURE_AGGRESSION_START, def, CREATURE_AGGRESSION_THRESHOLDS),
       lastBehemothHitTime: this.timeElapsed,
       hpAggroTriggered: false,
       retaliateTimer: 0,
@@ -2722,7 +2722,7 @@ export class SimulationEngine {
     const def = c ? this.creatureDefs.get(c.defId) : undefined;
     if (!c || !def) return;
     c.aggression = Math.max(0, Math.min(100, value));
-    c.aggressionState = aggressionStateFor(c.aggression, def);
+    c.aggressionState = aggressionStateFor(c.aggression, def, CREATURE_AGGRESSION_THRESHOLDS);
   }
 
   /** Swarm waves: launches the next wave once the units alive drop to waveTriggerPct of a wave. */
@@ -2767,7 +2767,9 @@ export class SimulationEngine {
     if (!def.aggressionLocked) {
       // GDD: taking damage does not raise a creature's aggression; it only falls (heavy damage, Behemoth out of radius,
       // calming when Behemoth weapons haven't hit it for calmDelay)
-      if (!creature.fleetId) {
+      // Calming (not hit) only while the Behemoth is inside the aggro radius; outside it the out-of-radius drop applies
+      // instead (the two don't stack; out of radius -5 / 15 s = -20 / min is the faster of the two)
+      if (!creature.fleetId && behemothInRadius) {
         const sinceHit = this.timeElapsed - (creature.lastBehemothHitTime ?? 0);
         if (sinceHit >= (def.calmDelay ?? 60)) {
           const wasAbove = creature.aggression;
@@ -2777,10 +2779,12 @@ export class SimulationEngine {
           }
         }
       }
-      if (!creature.hpAggroTriggered && creature.maxHp > 0 && creature.hp <= creature.maxHp * (1 - HP_LOSS_TRIGGER)) {
+      // Badly wounded: retreats (drive-off counts as a win)
+      if (!creature.hpAggroTriggered && creature.maxHp > 0 && creature.hp <= creature.maxHp * (1 - CREATURE_RETREAT_HP_LOSS)) {
         creature.hpAggroTriggered = true;
-        creature.aggression *= HP_LOSS_AGGRESSION_MUL;
-        this.addLog(`[AGGRESSION] ${creature.name} lost over ${Math.round(HP_LOSS_TRIGGER * 100)}% HP: aggression -${Math.round((1 - HP_LOSS_AGGRESSION_MUL) * 100)}% (${Math.round(creature.aggression)}%)`, 'info');
+        const neutralAt = def.neutralThreshold ?? CREATURE_AGGRESSION_THRESHOLDS.neutral;
+        creature.aggression = Math.min(creature.aggression * HP_LOSS_AGGRESSION_MUL, neutralAt - 1);
+        this.addLog(`[AGGRESSION] ${creature.name} lost over ${Math.round(CREATURE_RETREAT_HP_LOSS * 100)}% HP: retreating (${Math.round(creature.aggression)}%)`, 'info');
       }
       if (behemothInRadius) {
         creature.outOfAggroTimer = 0;
@@ -2794,7 +2798,7 @@ export class SimulationEngine {
         }
       }
     }
-    const next = aggressionStateFor(creature.aggression, def);
+    const next = aggressionStateFor(creature.aggression, def, CREATURE_AGGRESSION_THRESHOLDS);
     if (next !== creature.aggressionState) {
       if (creature.aggressionState) {
         const label = next === 'pursue' ? 'PURSUE' : next === 'neutral' ? 'NEUTRAL' : 'RETREAT';

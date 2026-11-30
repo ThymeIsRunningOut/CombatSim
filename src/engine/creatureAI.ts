@@ -2,6 +2,7 @@ import { CreatureRuntimeInstance, CreatureDef, WeaponSlot, CreatureStage, Attack
 import { random } from './rng';
 import { distance, angleBetween } from './math';
 import { knotsSpeedToPxPerSec, metersToPx, CROWD_DISPERSION_DEFAULT_M } from './measurements';
+import { CREATURE_AGGRESSION_THRESHOLDS } from './relations';
 import { isPointOverDeck, worldToDeckLocal, weaponSlotLocalPose } from './navigation';
 
 export interface CreatureAIUpdateResult {
@@ -77,7 +78,9 @@ export function updateCreatureAI(
   updated.stageTimer += dt;
 
   // Orbit-drain creatures (Aetherfin-style) manage their own surface/depths cycle while pursuing
-  const orbitDrainPursuing = def.pursueStyle === 'orbit_drain' && updated.aggression >= 60;
+  const pursueAt = def.pursueThreshold ?? CREATURE_AGGRESSION_THRESHOLDS.pursue;
+  const neutralAt = def.neutralThreshold ?? CREATURE_AGGRESSION_THRESHOLDS.neutral;
+  const orbitDrainPursuing = def.pursueStyle === 'orbit_drain' && updated.aggression >= pursueAt;
   if (!orbitDrainPursuing && updated.pursuePhase) {
     updated.pursuePhase = 'charging';
     updated.chargeTimer = 0;
@@ -134,9 +137,9 @@ export function updateCreatureAI(
   // 0 - 39% Retreat: Swim away
   // 40 - 59% Neutral: Circular patrol
   // 60 - 100% Pursue: Close in and attack
-  const isRetreat = updated.aggression < 40;
-  const isNeutral = updated.aggression >= 40 && updated.aggression < 60;
-  const isPursue = updated.aggression >= 60;
+  const isRetreat = updated.aggression < neutralAt;
+  const isNeutral = updated.aggression >= neutralAt && updated.aggression < pursueAt;
+  const isPursue = updated.aggression >= pursueAt;
 
   let targetX = behemothCenter.x;
   let targetY = behemothCenter.y;

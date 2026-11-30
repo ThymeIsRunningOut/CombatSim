@@ -20,7 +20,7 @@ import {
   BASE_NAUTICAL_SPEED_MPS,
   BASE_NAUTICAL_SPEED_UUPS,
 } from '../engine/measurements';
-import { BEHEMOTH_ID, hates, hatesIds, explicitHate, AGGRESSION_DEFAULTS, CREATURE_AGGRESSION_START, creatureAttackTargets } from '../engine/relations';
+import { BEHEMOTH_ID, hates, hatesIds, explicitHate, AGGRESSION_DEFAULTS, CREATURE_AGGRESSION_START, CREATURE_AGGRESSION_THRESHOLDS, creatureAttackTargets } from '../engine/relations';
 import { coneHalfAngleDeg, isContinuousWeapon, isBeamWeapon, isSprayWeapon } from '../engine/weapons';
 
 /** Metric distance readout: meters, Unreal Units, world tiles (2.5 km). */
@@ -1796,8 +1796,8 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
                   <summary className="text-[11px] font-mono text-slate-300 font-bold cursor-pointer select-none list-none flex items-start gap-1.5"><span className="text-slate-500">▸</span><span>AGGRESSION — below Neutral threshold: Retreat · between: Neutral (fights back) · above Pursue threshold: Pursue</span></summary>
                   {([
                     ['aggressionStart', 'Starting Aggression', CREATURE_AGGRESSION_START],
-                    ['neutralThreshold', 'Neutral Threshold', AGGRESSION_DEFAULTS.neutral],
-                    ['pursueThreshold', 'Pursue Threshold', AGGRESSION_DEFAULTS.pursue],
+                    ['neutralThreshold', 'Neutral Threshold', CREATURE_AGGRESSION_THRESHOLDS.neutral],
+                    ['pursueThreshold', 'Pursue Threshold', CREATURE_AGGRESSION_THRESHOLDS.pursue],
                   ] as const).map(([key, label, def]) => (
                     <div key={key}>
                       <div className="flex justify-between text-xs font-mono mb-2">

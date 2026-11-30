@@ -121,7 +121,7 @@ export const DEFAULT_CREATURES: CreatureDef[] = [
     "acceleration": 82,
     "deceleration": 71,
     "turningRate": 36.5,
-    "aggroRadiusMeters": 2000,
+    "aggroRadiusMeters": 3000,
     "underwaterInterval": 7.5,
     "surfaceInterval": 4.5,
     "chargeWindup": 1,
@@ -190,7 +190,7 @@ export const DEFAULT_CREATURES: CreatureDef[] = [
     "isFlying": false,
     "locomotionType": "non-flying",
     "emoji": "🐋",
-    "aggroRadiusMeters": 1000,
+    "aggroRadiusMeters": 1500,
     "ramBurstSpeed": 1.35,
     "crowdDispersion": 32,
     "aggressionStart": 100,
@@ -230,7 +230,7 @@ export const DEFAULT_CREATURES: CreatureDef[] = [
     "radius": 10,
     "isFlying": true,
     "locomotionType": "flying",
-    "aggroRadiusMeters": 1000,
+    "aggroRadiusMeters": 1500,
     "dodgeChance": 0.8,
     "dodgeReactionTime": 0.1,
     "dodgeSpeedMultiplier": 3.5,
@@ -282,9 +282,9 @@ export const DEFAULT_CREATURES: CreatureDef[] = [
     "isFlying": false,
     "locomotionType": "non-flying",
     "emoji": "🐉",
-    "aggroRadiusMeters": 1000,
+    "aggroRadiusMeters": 1500,
     "crowdDispersion": 32,
-    "retreatDistanceM": 2000,
+    "retreatDistanceM": 3000,
     "aggressionStart": 80
   }
 ];

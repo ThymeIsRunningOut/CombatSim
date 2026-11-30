@@ -8,6 +8,7 @@ import { CreatureRuntimeInstance, CreatureDef, WeaponSlot, AttackTarget, Buildin
 import { random } from './rng';
 import { distance, angleBetween } from './math';
 import { creatureAccelToPxPerSec2, knotsSpeedToPxPerSec, normalizeSpeedToKnots, getCreatureBaselineSpeedKnots, metersToPx, LEGACY_PX_SPEED_RESCALE, CROWD_DISPERSION_DEFAULT_M } from './measurements';
+import { CREATURE_AGGRESSION_THRESHOLDS } from './relations';
 import { isPointOverDeck, worldToDeckLocal, deckLocalToWorld } from './navigation';
 
 /**
@@ -1959,7 +1960,7 @@ export function tickCreatureBehavior(
     }
 
     case 'until_aggression': {
-      const targetAggro = currentNode.targetAggression || 60;
+      const targetAggro = currentNode.targetAggression || (def.pursueThreshold ?? CREATURE_AGGRESSION_THRESHOLDS.pursue);
       const op = currentNode.aggressionOp || '>=';
       let satisfied = false;
       if (op === '>=') satisfied = updatedCreature.aggression >= targetAggro;
@@ -2094,7 +2095,9 @@ export function tickCreatureBehavior(
           advanceTo(currentNode.falseNodeId, `Alternate branch (fell into ${(100 - Math.round(currentNode.chance * 100))}% window)`);
         }
       } else {
-        const branchOnAggro = updatedCreature.aggression >= 60;
+        const branchOnAggro = updatedCreature.aggressionState
+          ? updatedCreature.aggressionState === 'pursue'
+          : updatedCreature.aggression >= (def.pursueThreshold ?? CREATURE_AGGRESSION_THRESHOLDS.pursue);
         if (branchOnAggro) {
           advanceTo(currentNode.trueNodeId, 'High Aggression branch');
         } else {

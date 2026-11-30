@@ -42,6 +42,10 @@ export const HP_LOSS_AGGRESSION_MUL = 0.4; // -60%
 export const OUT_OF_RADIUS_SECONDS = 15;
 export const OUT_OF_RADIUS_AGGRESSION_MUL = 0.5; // fleets: -50% each interest cooldown
 export const OUT_OF_RADIUS_AGGRESSION_DROP = 5; // creatures: -5 points each interest cooldown (Nov 26 2026)
+/** Creature aggression bands (Nov 30 2026): < 30 Retreat · 30–50 Neutral · >= 50 Pursue (fleets keep AGGRESSION_DEFAULTS). */
+export const CREATURE_AGGRESSION_THRESHOLDS = { neutral: 30, pursue: 50 };
+/** Creatures retreat once they have lost this share of max HP (Nov 2026: was a x0.4 cut at 60%). Drive-off = win. */
+export const CREATURE_RETREAT_HP_LOSS = 0.85;
 export const CREATURE_AGGRESSION_START = 80;    // creatures without their own aggressionStart (Nov 26 2026; fleets keep AGGRESSION_DEFAULTS.start)
 export const RETALIATE_SECONDS = 10;
 export const AGGRESSION_PER_DAMAGE_PCT = 0.25; // +0.25 aggression per 1% of max HP lost
@@ -77,9 +81,11 @@ export function explicitHate(matrix: HateMatrix | undefined, attacker: string, t
   return typeof v === 'boolean' ? v : undefined;
 }
 
-export function aggressionStateFor(value: number, def: CreatureDef): AggressionState {
-  const neutral = def.neutralThreshold ?? AGGRESSION_DEFAULTS.neutral;
-  const pursue = def.pursueThreshold ?? AGGRESSION_DEFAULTS.pursue;
+export function aggressionStateFor(
+  value: number, def: CreatureDef, defaults: { neutral: number; pursue: number } = AGGRESSION_DEFAULTS
+): AggressionState {
+  const neutral = def.neutralThreshold ?? defaults.neutral;
+  const pursue = def.pursueThreshold ?? defaults.pursue;
   if (value < neutral) return 'retreat';
   if (value < pursue) return 'neutral';
   return 'pursue';
