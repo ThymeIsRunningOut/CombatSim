@@ -8,7 +8,7 @@ import { Tactical3DView } from './three/Tactical3DView';
 import { getBuildingSlotPosition } from '../engine/crew';
 import { worldToDeckLocal, deckLocalToWorld, ARRIVAL_THRESHOLD_RADIUS, weaponSlotLocalPose, getWeaponSlotWorldPosition } from '../engine/navigation';
 import {
-  CANVAS_TILE_SIZE_PX,
+  CANVAS_TILE_SIZE_PX, KM_PER_TILE,
   metersToPx,
   pxToMeters,
   pxToUnrealUnits,
@@ -2212,9 +2212,9 @@ export const TacticalCanvas: React.FC<TacticalCanvasProps> = ({
                   ? 'bg-cyan-500/20 border-cyan-500/50 text-cyan-300 font-bold shadow-[0_0_10px_rgba(6,182,212,0.2)]'
                   : 'bg-slate-900 border-slate-800 text-slate-500 hover:text-slate-300'
               }`}
-              title="Toggle World Tiles 2.7km Grid (270,000 Game Units per side)"
+              title={`Toggle World Tiles ${KM_PER_TILE} km Grid (${(METERS_PER_TILE * 100).toLocaleString()} Game Units per side)`}
             >
-              # Tiles (2.7km)
+              # Tiles ({KM_PER_TILE} km)
             </button>
 
             <button
@@ -2227,7 +2227,7 @@ export const TacticalCanvas: React.FC<TacticalCanvasProps> = ({
               }`}
               title={`Toggle Sub-Grid Quadrants (${(METERS_PER_TILE/3).toFixed(0)} m)`}
             >
-              + Sub (900m)
+              + Sub ({(METERS_PER_TILE / 3).toFixed(0)} m)
             </button>
 
             <button
@@ -2264,8 +2264,8 @@ export const TacticalCanvas: React.FC<TacticalCanvasProps> = ({
               <span>MEASUREMENTS:</span>
             </span>
             <div className="flex items-center gap-2 text-slate-400 border-l border-slate-800/80 pl-2">
-              <span>Tile: <strong className="text-slate-200">2.7 km (270k UU)</strong></span>
-              <span>Behemoth: <strong className="text-amber-300">500m</strong></span>
+              <span>Tile: <strong className="text-slate-200">{KM_PER_TILE} km ({METERS_PER_TILE / 10}k UU)</strong></span>
+              <span>Behemoth: <strong className="text-amber-300">{BEHEMOTH_LENGTH_METERS} m</strong></span>
               <span>1 kt: <strong className="text-emerald-300">8.25 m/s</strong></span>
             </div>
             {/* Radar zoom (mouse wheel works too) */}

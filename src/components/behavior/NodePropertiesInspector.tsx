@@ -1,4 +1,5 @@
 import React from 'react';
+import { NODE_DESCRIPTIONS } from '../../data/nodeHelp';
 import { BehaviorNode, BehaviorState, FormationType, ComparisonOp } from '../../types/behavior';
 import { Trash2, Sliders, Shield, Zap, Flame, Clock, Compass, Users, Layers, Repeat, CornerDownRight } from 'lucide-react';
 import { normalizeSpeedToKnots, formatSpeedDisplay } from '../../engine/measurements';
@@ -66,6 +67,14 @@ export const NodePropertiesInspector: React.FC<NodePropertiesInspectorProps> = (
           <Trash2 className="w-4 h-4" />
         </button>
       </div>
+
+      {/* What happens in this node */}
+      {NODE_DESCRIPTIONS[node.type] && (
+        <div className="px-3 py-2 border-b border-slate-800 bg-slate-900/40">
+          <div className="text-[10px] text-slate-500 uppercase tracking-wide mb-0.5">{node.type.replace(/_/g, ' ')}</div>
+          <p className="text-[11px] leading-snug text-slate-300 font-sans select-text">{NODE_DESCRIPTIONS[node.type]}</p>
+        </div>
+      )}
 
       {/* Node Form Fields */}
       <div className="flex-1 overflow-y-auto p-3 space-y-4 custom-scrollbar">

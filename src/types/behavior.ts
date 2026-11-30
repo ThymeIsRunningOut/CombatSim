@@ -189,6 +189,11 @@ export interface BehaviorRuntimeState {
   dealtDamageInCurrentNode?: boolean; // True once damage is dealt on impact in deal_damage node
   chargeNodeId?: string;            // Ram charge: node the phase below belongs to
   chargePhase?: 'cruise' | 'windup' | 'charge';
+  /** Dreadlot slide-under after a ram (retreat node): which retreat node it belongs to, the deck side it rammed
+   *  (+1 starboard / -1 port, deck-local) and whether it is still under the hull or already heading out. */
+  slideNodeId?: string;
+  slideSide?: 1 | -1;
+  slidePhase?: 'under' | 'out';
   chargeTimer?: number;
   ramBackoff?: boolean;             // Ram charge: backing off to gain run-up room
   receivedDamageCounter: number;

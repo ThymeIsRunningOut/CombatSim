@@ -733,15 +733,48 @@ export function tickCreatureBehavior(
         ? hullGapPx(updatedCreature.x, updatedCreature.y, updatedCreature.radius, behemothCenter)
         : distToBehemoth;
 
-      if (updatedCreature.defId === 'dreadlot' && updatedCreature.underwater) {
-        const g = hullGapPx(updatedCreature.x, updatedCreature.y, updatedCreature.radius, behemothCenter);
-        if (g > metersToPx(15)) {
-          updatedCreature.underwater = false; // clear of the hull: resurface
-        } else {
-          updatedCreature.depthRatio = Math.min(1, (updatedCreature.depthRatio ?? 0) + dt * 2.5);
+      // DREADLOT SLIDE-UNDER (matches the game's animation cycle): after the ram it keeps going, slides under the keel
+      // to the opposite side, surfaces once clear of the hull and swims straight out to the retreat distance, so the
+      // next ram comes from that side. Worked out in deck-local space so it holds while the Behemoth moves and turns.
+      if (updatedCreature.defId === 'dreadlot' && behemothCenter.width && behemothCenter.height) {
+        const heading = behemothCenter.heading ?? 0;
+        const l = worldToDeckLocal(updatedCreature.x, updatedCreature.y, behemothCenter, heading);
+        if (updatedState.slideNodeId !== currentNode.id) {
+          updatedState.slideNodeId = currentNode.id;
+          updatedState.slideSide = l.y >= 0 ? 1 : -1; // side it rammed
+          updatedState.slidePhase = 'under';
+          updatedCreature.underwater = true;
         }
-      } else if (updatedCreature.defId === 'dreadlot') {
-        updatedCreature.depthRatio = Math.max(0, (updatedCreature.depthRatio ?? 0) - dt * 1.5);
+        const exitSide = -(updatedState.slideSide ?? 1); // opposite side of the hull
+        const halfBeam = behemothCenter.height / 2;
+        const clearance = updatedCreature.radius + metersToPx(15);
+        const alongX = Math.max(-behemothCenter.width * 0.4, Math.min(behemothCenter.width * 0.4, l.x));
+        if (updatedState.slidePhase === 'under') {
+          updatedCreature.depthRatio = Math.min(1, (updatedCreature.depthRatio ?? 0) + dt * 2.5);
+          // Fully past the far side of the hull (or otherwise clear of it, e.g. fell behind the stern): surface and head out
+          const clearOfHull = updatedState.nodeTimer > 1.0 &&
+            hullGapPx(updatedCreature.x, updatedCreature.y, updatedCreature.radius, behemothCenter) > metersToPx(15);
+          if (l.y * exitSide > halfBeam + clearance || clearOfHull) {
+            updatedState.slidePhase = 'out';
+            updatedCreature.underwater = false;
+          }
+        } else {
+          updatedCreature.depthRatio = Math.max(0, (updatedCreature.depthRatio ?? 0) - dt * 1.5);
+        }
+        if (updatedState.slidePhase === 'out' && retreatMeasured >= retreatDist) {
+          updatedState.slideNodeId = undefined;
+          updatedState.slidePhase = undefined;
+          advanceTo(currentNode.nextNodeId, 'Slid under the hull and cleared the far side');
+          break;
+        }
+        // Aim straight across (under) and then straight out on the far side, holding the fore-aft position
+        const aimLocalY = exitSide * (halfBeam + clearance + (updatedState.slidePhase === 'out' ? retreatDist + clearance : 0));
+        const aim = deckLocalToWorld(alongX, aimLocalY, behemothCenter, heading);
+        const aimAngle = (Math.atan2(aim.y - updatedCreature.y, aim.x - updatedCreature.x) * 180) / Math.PI;
+        // At least cruising speed: the node speed was tuned for backing off and can't make headway under a moving ship
+        const slideSpeed = Math.max(retreatSpeed, baseSpeedPx);
+        steerAquaticCreature(updatedCreature, def, (aimAngle + 360) % 360, slideSpeed, dt, behemothCenter, updatedState);
+        break;
       }
 
       if (retreatMeasured < retreatDist) {
