@@ -18,10 +18,9 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  deploy:
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+  # Build and upload the site. Separate from the deploy job (as actions/deploy-pages recommends), so the upload is
+  # registered before the deploy looks for it.
+  build:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -44,11 +43,22 @@ jobs:
         with:
           enablement: true
 
+      # One upload name per attempt: "Re-run" would otherwise find the previous attempt's upload too and refuse
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v5
         with:
           path: './dist'
+          name: github-pages-${{ github.run_attempt }}
 
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v5
+        with:
+          artifact_name: github-pages-${{ github.run_attempt }}
