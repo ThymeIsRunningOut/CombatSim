@@ -1881,6 +1881,18 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
                     <input type="range" min="0.5" max="3" step="0.1" value={selectedCreature.dodgeSpeedMultiplier ?? 1}
                       onChange={(e) => updateCreature('dodgeSpeedMultiplier', Number(e.target.value))} className="w-full accent-amber-500" />
                   </div>
+                  {/* Spook: a heavy hit sends the creature out of turret range */}
+                  <div className="grid grid-cols-2 gap-2">
+                    {([['spookDamage', 'Spook at hit ≥ (raw dmg, 0 = never)', 1], ['spookDistanceM', 'Flee to (m from Behemoth)', 50]] as const).map(([k, label, step]) => (
+                      <label key={k} className="flex flex-col text-[10px] font-mono text-slate-400">
+                        <span>{label}</span>
+                        <input type="number" min="0" step={step}
+                          value={(selectedCreature as any)[k] ?? (k === 'spookDistanceM' ? 1300 : 0)}
+                          onChange={(e) => updateCreature(k as any, Number(e.target.value))}
+                          className="mt-0.5 w-full bg-slate-900 border border-slate-700 rounded px-1.5 py-0.5 text-amber-300 font-bold text-right outline-none focus:border-amber-400" />
+                      </label>
+                    ))}
+                  </div>
                 </details>
 
                 {/* Hull / Keel scrape tilt toggle */}

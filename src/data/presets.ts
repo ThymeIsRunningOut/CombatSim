@@ -115,7 +115,7 @@ export const DEFAULT_CREATURES: CreatureDef[] = [
     "hp": 2460,
     "physicalArmor": 0,
     "armorClass": 0,
-    "energyResistance": 0.55,
+    "energyResistance": 0.75,
     "quantity": 1,
     "movementSpeed": 14.5,
     "acceleration": 82,
@@ -151,12 +151,11 @@ export const DEFAULT_CREATURES: CreatureDef[] = [
     "isFlying": true,
     "locomotionType": "flying",
     "emoji": "🦈",
-    "barrierCharges": 6,
-    "barrierCooldown": 12,
     "crowdDispersion": 32,
     "aggressionStart": 80,
-    "barrierDuration": 4,
-    "crewAttackInterval": 120
+    "crewAttackInterval": 120,
+    "spookDamage": 25,
+    "spookDistanceM": 1300
   },
   {
     "id": "dreadlot",

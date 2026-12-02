@@ -1627,6 +1627,18 @@ export class SimulationEngine {
       creature.targetCreatureId = target && target.kind === 'creature' ? target.creature.id : null;
       creature.isAggroed = !!target;
 
+      // Spooked by a big hit: swim straight away until out of turret range, then resume the behavior
+      if (creature.spooked) {
+        const farPx = metersToPx(def.spookDistanceM ?? 1300);
+        if (distance(creature.x, creature.y, this.vesselCenter.x, this.vesselCenter.y) >= farPx) {
+          creature.spooked = false;
+          this.addLog(`[SPOOK] ${creature.name} is out of range and turns back`, 'info');
+        } else {
+          this.applyRetreat(creature, def, dt);
+          continue;
+        }
+      }
+
       if (aggroState === 'retreat' && !this.benchmarkMode) {
         this.applyRetreat(creature, def, dt); // GDD: a retreating creature flees and leaves the battle
         // Fled far enough: leaves the battle
@@ -1760,22 +1772,17 @@ export class SimulationEngine {
         creature.isHoveringDeck = overDeck && (creature.isFlying || (creature.altitudeRatio !== undefined && creature.altitudeRatio > 0.35));
         creature.isScrapingHull = overDeck && (creature.underwater || !creature.isFlying) && !!isExecutingTailScrape;
 
-        // When swimming directly under the vessel hull, apply continuous keel friction scraping!
+        // Under the hull during a Tail Scrape: visual feedback only. The damage is one strike (the tail-scrape node)
         if (creature.isScrapingHull) {
           creature.hullScrapeTimer = (creature.hullScrapeTimer ?? 0) + dt;
           if (creature.hullScrapeTimer >= 0.22) {
             creature.hullScrapeTimer = 0;
-            const scrapeDmg = Math.round((def.strikeDamageRate || 260) * 0.12);
-            this.behemoth.hullHp = Math.max(0, this.behemoth.hullHp - scrapeDmg);
-            this.behemoth.hullHitFlash = 0.35;
             creature.damagePulseTimer = 0.3;
             creature.damagePulseColor = '#f97316';
-            this.stats.totalDamageTakenByBehemoth += scrapeDmg;
             if (def.scrapeCausesTilt !== false) {
               const scrapeSide = creature.y < this.vesselCenter.y ? 'port' : 'starboard';
               this.behemoth.tiltVelocity += (scrapeSide === 'port' ? -0.85 : 0.85);
             }
-            this.addLog(`[KEEL SCRAPE] ${creature.name} scraped under the keel! -${scrapeDmg} Hull HP (Physical)`, 'danger');
           }
         }
       }
@@ -3080,6 +3087,14 @@ export class SimulationEngine {
     aoeFalloff?: number,
     barrierCost: number = 1 // Power Barrier charges this hit costs: 1 per projectile / strike, dt for beam, spray and cloud ticks
   ) {
+    // Spook: one big hit from a Behemoth weapon sends the creature out of turret range
+    if (!creature.spooked && !creature.fleetId && rawAmount > 0 && this.damageSource.kind === 'behemoth') {
+      const sdef = this.creatureDefs.get(creature.defId);
+      if (sdef?.spookDamage && rawAmount >= sdef.spookDamage) {
+        creature.spooked = true;
+        this.addLog(`[SPOOK] ${creature.name} flinches from a heavy hit and swims out of range`, 'warn');
+      }
+    }
     // Calming clock: any hit by a Behemoth weapon (turret) resets it, even one a barrier blocks, one that only chips
     // armor, or one fully stopped by AC (crew PDW hits: see pdwHitThisTick after the crew tick)
     if (rawAmount > 0 && this.damageSource.kind === 'behemoth') creature.lastBehemothHitTime = this.timeElapsed;

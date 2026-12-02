@@ -111,6 +111,8 @@ function behaviourChip(engine: SimulationEngine, c: CreatureRuntimeInstance): [s
   const def = engine.creatureDefs.get(c.defId);
   const rs = engine.behaviorRuntimeStates.get(c.id);
   if (c.stunned) return ['STUNNED', '#facc15'];
+  if (c.spooked) return ['SPOOKED', '#fbbf24'];
+  if ((c.invulnerableTimer ?? 0) > 0) return [`BARRIER ${Math.max(0, Math.ceil(c.barrierCharges ?? 0))}`, '#7dd3fc'];
   if (rs?.activeNodeId === 'node_tl_barrel_roll') return ['BARREL ROLL', '#c4b5fd'];
   if ((c.dodgeTimer ?? 0) > 0) return ['DODGE', '#c4b5fd'];
   if (c.ramPhase === 'windup') return [c.defId === 'dreadlot' ? 'LINING UP' : 'GATHERING', '#fbbf24'];
@@ -326,8 +328,19 @@ export const Tactical3DView: React.FC<Props> = ({ engine, selectedCreatureId, se
       swarm?: SwarmView;
       ring: THREE.Mesh;
       aggro?: THREE.Mesh;
+      shield?: ShieldView;
       phase: number;
     };
+    // Power Barrier VFX: translucent electric bubble + crackling wire shell. Brightness follows the charges left,
+    // flashes white when a hit spends a charge, grows in when raised and pops outward when it collapses.
+    type ShieldView = {
+      mesh: THREE.Mesh; wire: THREE.Mesh; fill: THREE.MeshBasicMaterial; wireMat: THREE.MeshBasicMaterial;
+      wasUp: boolean; lastCh: number; raisedAt: number; hitAt: number; poppedAt: number;
+    };
+    const shieldGeo = new THREE.IcosahedronGeometry(1, 1);
+    const SHIELD_SCALE = new THREE.Vector3(1.45, 0.75, 1.35); // in creature-model units (group is scaled by the radius)
+    const shieldColor = new THREE.Color('#7dd3fc');
+    const shieldHitColor = new THREE.Color('#ffffff');
     const creatureViews = new Map<string, CreatureView>();
     const selRingGeo = new THREE.RingGeometry(1.15, 1.3, 24);
     selRingGeo.rotateX(-Math.PI / 2);
@@ -385,6 +398,20 @@ export const Tactical3DView: React.FC<Props> = ({ engine, selectedCreatureId, se
       const ring = new THREE.Mesh(selRingGeo, selRingMat);
       ring.visible = false;
       group.add(ring);
+      let shield: ShieldView | undefined;
+      if (!c.isSwarm) {
+        const fill = new THREE.MeshBasicMaterial({ color: shieldColor, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+        const wireMat = new THREE.MeshBasicMaterial({ color: '#e0f2fe', wireframe: true, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending });
+        const mesh = new THREE.Mesh(shieldGeo, fill);
+        const wire = new THREE.Mesh(shieldGeo, wireMat);
+        wire.scale.setScalar(1.02);
+        mesh.add(wire);
+        mesh.position.x = -0.1;
+        mesh.renderOrder = wire.renderOrder = 3;
+        mesh.visible = false;
+        group.add(mesh);
+        shield = { mesh, wire, fill, wireMat, wasUp: false, lastCh: 0, raisedAt: -99, hitAt: -99, poppedAt: -99 };
+      }
       scene.add(group);
       let aggro: THREE.Mesh | undefined;
       if (!c.fleetId) {
@@ -392,7 +419,7 @@ export const Tactical3DView: React.FC<Props> = ({ engine, selectedCreatureId, se
         aggro.renderOrder = 2;
         scene.add(aggro);
       }
-      cv = { group, mat, modelled, limbs, swarm, ring, aggro, phase: Math.random() * Math.PI * 2 };
+      cv = { group, mat, modelled, limbs, swarm, ring, aggro, shield, phase: Math.random() * Math.PI * 2 };
       creatureViews.set(c.id, cv);
       return cv;
     };
@@ -497,6 +524,7 @@ export const Tactical3DView: React.FC<Props> = ({ engine, selectedCreatureId, se
         for (const im of [cv.swarm.body, cv.swarm.wingL, cv.swarm.wingR]) if (im) { scene.remove(im); im.dispose(); }
       }
       cv.mat.dispose();
+      if (cv.shield) { cv.shield.fill.dispose(); cv.shield.wireMat.dispose(); }
       if (cv.aggro) { scene.remove(cv.aggro); (cv.aggro.material as THREE.Material).dispose(); }
       creatureViews.delete(id);
     };
@@ -851,6 +879,39 @@ export const Tactical3DView: React.FC<Props> = ({ engine, selectedCreatureId, se
             const flap = dead ? 0 : airborne ? Math.sin(ph * 2.4) * 0.45 : Math.sin(ph * 1.2) * 0.12;
             cv.limbs.wingR.rotation.x = -flap;
             cv.limbs.wingL.rotation.x = flap;
+          }
+          // Power Barrier bubble
+          const sv = cv.shield;
+          if (sv) {
+            const up = (c.invulnerableTimer ?? 0) > 0 && !dead;
+            const maxCh = engine.creatureDefs.get(c.defId)?.barrierCharges || c.barrierCharges || 1;
+            const ch = c.barrierCharges ?? maxCh;
+            if (up && !sv.wasUp) sv.raisedAt = t;
+            if (up && sv.wasUp && ch < sv.lastCh - 1e-3) sv.hitAt = t;
+            if (!up && sv.wasUp) sv.poppedAt = t;
+            sv.wasUp = up;
+            sv.lastCh = ch;
+            if (up) {
+              const share = Math.max(0.15, Math.min(1, ch / maxCh));
+              const grow = Math.min(1, (t - sv.raisedAt) / 0.25);
+              const flicker = 0.8 + 0.2 * Math.sin(t * 37 + cv.phase * 5) * Math.sin(t * 11);
+              const hit = Math.max(0, 1 - (t - sv.hitAt) / 0.15);
+              sv.fill.color.copy(shieldColor).lerp(shieldHitColor, hit);
+              sv.fill.opacity = (0.08 + 0.14 * share) * flicker + 0.25 * hit;
+              sv.wireMat.opacity = (0.2 + 0.4 * share) * flicker + 0.4 * hit;
+              sv.mesh.scale.copy(SHIELD_SCALE).multiplyScalar(0.6 + 0.4 * (1 - (1 - grow) * (1 - grow)));
+              sv.wire.rotation.set(t * 0.9, t * 1.3, 0);
+              sv.mesh.visible = true;
+            } else if (t - sv.poppedAt < 0.35) {
+              const k = (t - sv.poppedAt) / 0.35;
+              sv.fill.color.copy(shieldHitColor);
+              sv.fill.opacity = 0.3 * (1 - k);
+              sv.wireMat.opacity = 0.5 * (1 - k);
+              sv.mesh.scale.copy(SHIELD_SCALE).multiplyScalar(1 + 0.5 * k);
+              sv.mesh.visible = true;
+            } else {
+              sv.mesh.visible = false;
+            }
           }
         }
         cv.ring.visible = L.selectedCreatureId === c.id;

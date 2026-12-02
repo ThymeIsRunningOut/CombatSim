@@ -163,6 +163,10 @@ export interface CreatureDef {
   weaponMultipliers?: Record<string, number>; // Enemy fleet ships only (synthesized defs): incoming damage multiplier by Behemoth weapon id. Creatures don't use it
   attackTarget?: AttackTarget; // Primary strike target (default: hull)
   attackTargets?: AttackTarget[]; // Everything the creature may attack; crew and buildings are separate targets attacked at the same time (default: [attackTarget])
+  // Spook (GDD): a single hit from a Behemoth weapon of at least spookDamage (raw) makes the creature swim away until
+  // it is spookDistanceM from the Behemoth (out of turret range), then it resumes its behavior. Unset = never spooked
+  spookDamage?: number;
+  spookDistanceM?: number;       // default 1300 m (just past the 1200 m turret range)
   ramTiltMinDeg?: number;        // Ram: list the ship reaches from upright, random between min and max (deg). Unset = from ram mass x speed
   ramTiltMaxDeg?: number;
   spikeHullDamage?: number;      // Spike volley: damage of a spike that hits the hull (default: spikeDamage, which spikes deal to buildings)
@@ -373,6 +377,7 @@ export interface CreatureRuntimeInstance {
   flareTimer?: number;          // Leviarch Option 2: time spent holding / flaring over deck before forced dive
   flareDirection?: number;      // Leviarch Option 2: bank angle for evasive clear
   outOfAggroTimer?: number;     // Consecutive seconds Behemoth has been outside aggro radius
+  spooked?: boolean;            // swimming out of turret range after a big hit (see CreatureDef.spookDamage)
   lastBehemothHitTime?: number; // sim time of the last hit by a Behemoth weapon (spawn time until hit): drives calming
   pdwHitThisTick?: boolean;     // set by the crew tick when a crew PDW shot hit this creature (armor, HP or barrier)
   aggressionState?: AggressionState;

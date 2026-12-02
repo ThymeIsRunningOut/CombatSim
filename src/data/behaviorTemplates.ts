@@ -496,7 +496,7 @@ export const DEFAULT_BEHAVIOR_TEMPLATES: Record<string, CreatureBehaviorTree> = 
         x: 980,
         y: 200,
         stateId: 'state_tail_scrape',
-        damage: 18,
+        damage: 29,
         damageType: 'Physical',
         damageTarget: 'hull',
         cooldown: 0.6,
