@@ -1883,11 +1883,11 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
                   </div>
                   {/* Spook: a heavy hit sends the creature out of turret range */}
                   <div className="grid grid-cols-2 gap-2">
-                    {([['spookDamage', 'Spook at hit ≥ (raw dmg, 0 = never)', 1], ['spookDistanceM', 'Flee to (m from Behemoth)', 50]] as const).map(([k, label, step]) => (
+                    {([['spookDamage', 'Spook at hit ≥ (raw dmg, 0 = never)', 1], ['spookRadiusM', 'Dash circle radius (m)', 50], ['spookDuration', 'Dash duration (s)', 1], ['spookSpeedMultiplier', 'Dash speed (× move speed)', 0.1]] as const).map(([k, label, step]) => (
                       <label key={k} className="flex flex-col text-[10px] font-mono text-slate-400">
                         <span>{label}</span>
                         <input type="number" min="0" step={step}
-                          value={(selectedCreature as any)[k] ?? (k === 'spookDistanceM' ? 1300 : 0)}
+                          value={(selectedCreature as any)[k] ?? ({ spookRadiusM: 900, spookDuration: 8, spookSpeedMultiplier: 2 } as Record<string, number>)[k] ?? 0}
                           onChange={(e) => updateCreature(k as any, Number(e.target.value))}
                           className="mt-0.5 w-full bg-slate-900 border border-slate-700 rounded px-1.5 py-0.5 text-amber-300 font-bold text-right outline-none focus:border-amber-400" />
                       </label>

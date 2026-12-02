@@ -155,7 +155,9 @@ export const DEFAULT_CREATURES: CreatureDef[] = [
     "aggressionStart": 80,
     "crewAttackInterval": 120,
     "spookDamage": 25,
-    "spookDistanceM": 1300
+    "spookRadiusM": 700,
+    "spookDuration": 3,
+    "spookSpeedMultiplier": 1.03
   },
   {
     "id": "dreadlot",

@@ -1627,14 +1627,14 @@ export class SimulationEngine {
       creature.targetCreatureId = target && target.kind === 'creature' ? target.creature.id : null;
       creature.isAggroed = !!target;
 
-      // Spooked by a big hit: swim straight away until out of turret range, then resume the behavior
+      // Spooked by a big hit: dash in a circle around the Behemoth for a while, then resume the behavior
       if (creature.spooked) {
-        const farPx = metersToPx(def.spookDistanceM ?? 1300);
-        if (distance(creature.x, creature.y, this.vesselCenter.x, this.vesselCenter.y) >= farPx) {
+        creature.spookTimer = (creature.spookTimer ?? 0) - dt;
+        if (creature.spookTimer <= 0) {
           creature.spooked = false;
-          this.addLog(`[SPOOK] ${creature.name} is out of range and turns back`, 'info');
+          this.addLog(`[SPOOK] ${creature.name} stops circling and returns to its hunt`, 'info');
         } else {
-          this.applyRetreat(creature, def, dt);
+          this.applySpookDash(creature, def, dt);
           continue;
         }
       }
@@ -2073,6 +2073,7 @@ export class SimulationEngine {
     def: CreatureDef,
     ev: { type: string; damage: number; target?: 'buildings' | 'hull' | 'crew'; targetSlotId?: string; stunChance: number; stunDuration: number; ramMass: number; strikeSide?: 'port' | 'starboard'; spikeCount?: number; spikeDamage?: number }
   ) {
+    creature.spookArmed = true; // it has attacked: a heavy hit can spook it again
     // Spike volley (Thunder Leviarch): each spike picks a random target among hull + buildings (turrets excluded)
     if (ev.type === 'SHOOT_DECK' && def.canShootDeck) {
       this.applySpikeVolley(
@@ -2885,6 +2886,28 @@ export class SimulationEngine {
     }
   }
 
+  /** Spook dash: circle the Behemoth at spookRadiusM (at the surface), at spookSpeedMultiplier x movement speed. */
+  applySpookDash(creature: CreatureRuntimeInstance, def: CreatureDef, dt: number) {
+    const cx = this.vesselCenter.x, cy = this.vesselCenter.y;
+    const R = metersToPx(def.spookRadiusM ?? 900);
+    const dir = creature.spookDir ?? 1;
+    const at = Math.atan2(creature.y - cy, creature.x - cx);
+    // Aim at a point a little further round the circle: pulls the creature onto the circle and keeps it moving along it
+    const lead = at + dir * 0.35;
+    const tx = cx + Math.cos(lead) * R, ty = cy + Math.sin(lead) * R;
+    const heading = Math.atan2(ty - creature.y, tx - creature.x);
+    const speed = knotsSpeedToPxPerSec(def.movementSpeed) * (def.spookSpeedMultiplier ?? 2);
+    const blend = Math.min(1, 4 * dt);
+    creature.vx = (creature.vx || 0) * (1 - blend) + Math.cos(heading) * speed * blend;
+    creature.vy = (creature.vy || 0) * (1 - blend) + Math.sin(heading) * speed * blend;
+    creature.x += creature.vx * dt;
+    creature.y += creature.vy * dt;
+    creature.angle = (Math.atan2(creature.vy, creature.vx) * 180) / Math.PI;
+    creature.underwater = false;
+    creature.depthRatio = Math.max(0, (creature.depthRatio ?? 0) - dt * 1.5);
+    creature.stage = 'Stalking';
+  }
+
   /** A small virtual "deck" centred on a target creature, so behavior trees can attack it like the Behemoth. */
   virtualTargetFrame(t: CreatureRuntimeInstance) {
     const sp = Math.hypot(t.vx || 0, t.vy || 0);
@@ -3088,11 +3111,20 @@ export class SimulationEngine {
     barrierCost: number = 1 // Power Barrier charges this hit costs: 1 per projectile / strike, dt for beam, spray and cloud ticks
   ) {
     // Spook: one big hit from a Behemoth weapon sends the creature out of turret range
-    if (!creature.spooked && !creature.fleetId && rawAmount > 0 && this.damageSource.kind === 'behemoth') {
+    if (!creature.spooked && creature.spookArmed !== false && !creature.fleetId && rawAmount > 0 && this.damageSource.kind === 'behemoth') {
       const sdef = this.creatureDefs.get(creature.defId);
-      if (sdef?.spookDamage && rawAmount >= sdef.spookDamage) {
+      // Not while an attack is underway: only in the tree's initial (stalking) state
+      const rs = this.behaviorRuntimeStates.get(creature.id);
+      const initialState = sdef ? this.behaviorTrees.get(sdef.id)?.states.find((st) => st.isInitial)?.id : undefined;
+      const midAttack = !!(rs && initialState && rs.currentStateId !== initialState);
+      if (sdef?.spookDamage && rawAmount >= sdef.spookDamage && !midAttack) {
+        creature.spookArmed = false; // re-armed by its next attack (applyStrike)
         creature.spooked = true;
-        this.addLog(`[SPOOK] ${creature.name} flinches from a heavy hit and swims out of range`, 'warn');
+        creature.spookTimer = sdef.spookDuration ?? 8;
+        // Keep circling the way it is already heading around the ship
+        const rx = creature.x - this.vesselCenter.x, ry = creature.y - this.vesselCenter.y;
+        creature.spookDir = rx * (creature.vy || 0) - ry * (creature.vx || 0) >= 0 ? 1 : -1;
+        this.addLog(`[SPOOK] ${creature.name} flinches from a heavy hit and dashes around the ship`, 'warn');
       }
     }
     // Calming clock: any hit by a Behemoth weapon (turret) resets it, even one a barrier blocks, one that only chips
