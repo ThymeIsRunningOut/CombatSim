@@ -1632,7 +1632,7 @@ export class SimulationEngine {
         creature.spookTimer = (creature.spookTimer ?? 0) - dt;
         if (creature.spookTimer <= 0) {
           creature.spooked = false;
-          this.addLog(`[SPOOK] ${creature.name} stops circling and returns to its hunt`, 'info');
+          this.addLog(`[DODGE] ${creature.name} stops circling and returns to its hunt`, 'info');
         } else {
           this.applySpookDash(creature, def, dt);
           continue;
@@ -3124,7 +3124,7 @@ export class SimulationEngine {
         // Keep circling the way it is already heading around the ship
         const rx = creature.x - this.vesselCenter.x, ry = creature.y - this.vesselCenter.y;
         creature.spookDir = rx * (creature.vy || 0) - ry * (creature.vx || 0) >= 0 ? 1 : -1;
-        this.addLog(`[SPOOK] ${creature.name} flinches from a heavy hit and dashes around the ship`, 'warn');
+        this.addLog(`[DODGE] ${creature.name} flinches from a heavy hit and dashes around the ship`, 'warn');
       }
     }
     // Calming clock: any hit by a Behemoth weapon (turret) resets it, even one a barrier blocks, one that only chips

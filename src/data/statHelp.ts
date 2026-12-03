@@ -58,7 +58,7 @@ export const STAT_HELP: Record<string, string> = {
   'creature.spikeDamage': 'Damage per spike that hits a deck building.',
   'creature.spikeHullDamage': 'Damage per spike that hits the hull.',
   'creature.scrapeCausesTilt': 'Whether the keel scrape also tilts the ship.',
-  'creature.dodgeChance': 'Chance to sidestep a projectile slower than itself. Hurts slow shells (Grenade) most.',
+  'creature.dodgeChance': 'Sidestep: chance to sidestep a projectile slower than itself. Hurts slow shells (Grenade) most.',
   'creature.dodgeReactionTime': 'Delay before the creature reacts to an incoming shot (s).',
   'creature.dodgeSpeedMultiplier': 'Sidestep speed as a multiple of its cruising speed.',
   // Orbit + Drain group

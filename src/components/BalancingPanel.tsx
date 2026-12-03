@@ -1856,10 +1856,10 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
 
                 {/* Projectile dodging */}
                 <details open className="border border-slate-800 rounded p-3 space-y-3">
-                  <summary className="text-[11px] font-mono text-slate-300 font-bold cursor-pointer select-none list-none flex items-start gap-1.5"><span className="text-slate-500">▸</span><span>PROJECTILE DODGE — sidesteps lobbed shells and projectiles slower than itself (not while submerged or over the deck). Swarms: each member in a shell's predicted blast flees outward</span></summary>
+                  <summary className="text-[11px] font-mono text-slate-300 font-bold cursor-pointer select-none list-none flex items-start gap-1.5"><span className="text-slate-500">▸</span><span>SIDESTEP — sidesteps lobbed shells and projectiles slower than itself (not while submerged or over the deck). Swarms: each member in a shell's predicted blast flees outward</span></summary>
                   <div>
                     <div className="flex justify-between text-xs font-mono mb-2">
-                      <span className="text-slate-300">Dodge Chance<StatHelp k="creature.dodgeChance" /></span>
+                      <span className="text-slate-300">Sidestep Chance<StatHelp k="creature.dodgeChance" /></span>
                       <span className="text-amber-400 font-bold">{Math.round((selectedCreature.dodgeChance ?? 0) * 100)}%</span>
                     </div>
                     <input type="range" min="0" max="1" step="0.05" value={selectedCreature.dodgeChance ?? 0}
@@ -1881,9 +1881,9 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
                     <input type="range" min="0.5" max="3" step="0.1" value={selectedCreature.dodgeSpeedMultiplier ?? 1}
                       onChange={(e) => updateCreature('dodgeSpeedMultiplier', Number(e.target.value))} className="w-full accent-amber-500" />
                   </div>
-                  {/* Spook: a heavy hit sends the creature out of turret range */}
+                  {/* Dodge (fields spook*): a heavy hit sends the creature into a circling dash around the Behemoth */}
                   <div className="grid grid-cols-2 gap-2">
-                    {([['spookDamage', 'Spook at hit ≥ (raw dmg, 0 = never)', 1], ['spookRadiusM', 'Dash circle radius (m)', 50], ['spookDuration', 'Dash duration (s)', 1], ['spookSpeedMultiplier', 'Dash speed (× move speed)', 0.1]] as const).map(([k, label, step]) => (
+                    {([['spookDamage', 'Dodge at hit ≥ (raw dmg, 0 = never)', 1], ['spookRadiusM', 'Dodge circle radius (m)', 50], ['spookDuration', 'Dodge duration (s)', 1], ['spookSpeedMultiplier', 'Dodge speed (× move speed)', 0.1]] as const).map(([k, label, step]) => (
                       <label key={k} className="flex flex-col text-[10px] font-mono text-slate-400">
                         <span>{label}</span>
                         <input type="number" min="0" step={step}

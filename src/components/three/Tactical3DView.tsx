@@ -111,10 +111,10 @@ function behaviourChip(engine: SimulationEngine, c: CreatureRuntimeInstance): [s
   const def = engine.creatureDefs.get(c.defId);
   const rs = engine.behaviorRuntimeStates.get(c.id);
   if (c.stunned) return ['STUNNED', '#facc15'];
-  if (c.spooked) return ['SPOOKED', '#fbbf24'];
+  if (c.spooked) return ['DODGE', '#fbbf24'];
   if ((c.invulnerableTimer ?? 0) > 0) return [`BARRIER ${Math.max(0, Math.ceil(c.barrierCharges ?? 0))}`, '#7dd3fc'];
   if (rs?.activeNodeId === 'node_tl_barrel_roll') return ['BARREL ROLL', '#c4b5fd'];
-  if ((c.dodgeTimer ?? 0) > 0) return ['DODGE', '#c4b5fd'];
+  if ((c.dodgeTimer ?? 0) > 0) return ['SIDESTEP', '#c4b5fd'];
   if (c.ramPhase === 'windup') return [c.defId === 'dreadlot' ? 'LINING UP' : 'GATHERING', '#fbbf24'];
   if (c.ramPhase === 'charge') return [c.defId === 'dreadlot' ? 'RAM DASH' : 'TAKE-OFF RUN', '#f97316'];
   if (c.isHoveringDeck) return ['OVER DECK', '#e7dcc4'];

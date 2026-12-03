@@ -141,7 +141,7 @@ export interface CreatureDef {
   canShootDeck?: boolean;     // e.g. Thunder Leviarch ranged deck attacks
   spikeCount?: number;        // Spike volley: projectiles per deck attack (default 5). Each picks a random target: hull or a building (turrets excluded)
   spikeDamage?: number;       // Spike volley: Physical damage per spike (default 30)
-  dodgeChance?: number;       // 0-1: chance to sidestep a lobbed shell (any speed) or a straight shot slower than itself. Default 0
+  dodgeChance?: number;       // Sidestep (GDD name; fields keep the dodge* prefix). 0-1: chance to sidestep a lobbed shell (any speed) or a straight shot slower than itself. Default 0
   dodgeReactionTime?: number; // s after launch before it can react (default 0.3)
   dodgeSpeedMultiplier?: number; // sidestep speed as a multiple of movement speed (default 1.0)
   scrapeCausesTilt?: boolean;
@@ -163,7 +163,7 @@ export interface CreatureDef {
   weaponMultipliers?: Record<string, number>; // Enemy fleet ships only (synthesized defs): incoming damage multiplier by Behemoth weapon id. Creatures don't use it
   attackTarget?: AttackTarget; // Primary strike target (default: hull)
   attackTargets?: AttackTarget[]; // Everything the creature may attack; crew and buildings are separate targets attacked at the same time (default: [attackTarget])
-  // Spook (GDD): a single hit from a Behemoth weapon of at least spookDamage (raw) makes the creature dash in a circle
+  // Dodge (GDD name; fields keep the spook* prefix): a single hit from a Behemoth weapon of at least spookDamage (raw) makes the creature dash in a circle
   // around the Behemoth at spookRadiusM for spookDuration s, then it resumes its behavior. Unset = never spooked
   spookDamage?: number;
   spookRadiusM?: number;         // circle radius around the Behemoth (default 900 m)

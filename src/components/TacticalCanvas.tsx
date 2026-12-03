@@ -1449,7 +1449,8 @@ export const TacticalCanvas: React.FC<TacticalCanvasProps> = ({
           let chip: [string, string] | null = null;
           if (creature.stunned) chip = ['STUNNED', '#facc15'];
           else if (rs?.activeNodeId === 'node_tl_barrel_roll') chip = ['BARREL ROLL', '#c4b5fd'];
-          else if ((creature.dodgeTimer ?? 0) > 0) chip = ['DODGE', '#c4b5fd'];
+          else if (creature.spooked) chip = ['DODGE', '#fbbf24'];
+          else if ((creature.dodgeTimer ?? 0) > 0) chip = ['SIDESTEP', '#c4b5fd'];
           else if (creature.ramPhase === 'windup') chip = [creature.defId === 'dreadlot' ? 'LINING UP' : 'GATHERING', '#fbbf24'];
           else if (creature.ramPhase === 'charge') chip = [creature.defId === 'dreadlot' ? 'RAM DASH' : 'TAKE-OFF RUN', '#f97316'];
           else if (creature.isHoveringDeck) chip = ['OVER DECK', '#e7dcc4'];

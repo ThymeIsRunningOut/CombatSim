@@ -50,7 +50,7 @@ function creatureTable(creatures: CreatureDef[]): string {
     const units = c.quantity > 1 ? `${Math.max(1, c.waveCount ?? 1)} × ${c.quantity}` : '1';
     return `| **${cell(c.name)}** | ${units} | ${c.hp}${c.quantity > 1 ? ' each' : ''} | ${c.physicalArmor} | ${c.armorClass} | ${Math.round(c.energyResistance * 100)}% | ${c.movementSpeed} kts | ${num(c.aggroRadiusMeters, ' m')} | ${c.aggressionStart ?? 80} | ${c.dodgeChance ? Math.round(c.dodgeChance * 100) + '%' : '—'} |`;
   });
-  return ['| Creature | Units | HP | Armor HP | AC | Energy res. | Speed | Aggro radius | Start aggression | Dodge |',
+  return ['| Creature | Units | HP | Armor HP | AC | Energy res. | Speed | Aggro radius | Start aggression | Sidestep |',
     '| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |', ...rows].join('\n');
 }
 
@@ -157,7 +157,7 @@ ${creatureTable(creatures)}
 - **Dreadlot** (demo): armored siege ram. Lines up beside the nearest flank, dashes and rams the hull (tilts the ship 10–15°), then **slides under the keel**, surfaces on the far side and comes back from there, so rams alternate port and starboard. Enraged phase: heavier ram. Best counter: Photon (beams ignore its armor). Inefficient: Gatling (only 1 damage per round on its armor).
 - **Aetherfin** (demo): energy parasite. Circles the ship charging (diving in and out), then latches alongside the hull and drains several buildings or weapon mounts at once, with a chance to stun them. Shrugs off most beam damage. Best counter: Grenade Launcher. Inefficient: Photon.
 - **Veilfangs** (demo): flying swarm that arrives in **waves**; the next wave flies in when the current one is half gone. Flocks around the ship, scatters when hit, and sends squads diving at buildings and crew (flyers can snatch crewmembers). Best counter: Gatling. Inefficient: Photon (its beam only passes through a bat or two).
-- **Thunder Leviarch** (full roster): hit-and-run apex. Stalks in a figure-8, breaches over the deck to fire spike volleys at buildings and the hull, scrapes the keel with its tail, raises a Power Barrier and dodges most slow shells. Best counter: Gatling. Inefficient: Grenade Launcher.
+- **Thunder Leviarch** (full roster): hit-and-run apex. Stalks in a figure-8, breaches over the deck to fire spike volleys at buildings and the hull, scrapes the keel with its tail, sidesteps most slow shells, and Dodges (a short circling dash) when a heavy hit lands. Best counter: Gatling. Inefficient: Grenade Launcher.
 
 ## 7. Weapons & the deck
 
