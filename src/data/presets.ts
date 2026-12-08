@@ -68,7 +68,7 @@ export const DEFAULT_WEAPONS: WeaponDef[] = [
     "color": "#a855f7",
     "distance": 1200,
     "spreadDeg": 0,
-    "shootingArea": 10,
+    "shootingArea": 1,
     "pierceCount": 1
   },
   {

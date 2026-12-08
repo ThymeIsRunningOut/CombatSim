@@ -29,6 +29,9 @@ export interface HeadlessRunOptions {
   /** Restore every deck building and weapon mount to full health each tick: pure kill time, without the creature
    *  burning out the deck (the hull never sinks either way). */
   keepDeckAlive?: boolean;
+  /** Simulate crew (default true). false = weapons vs creature only: crew are static targets, never engage or fire
+   *  PDWs, never shelter or get snatched (Measured TTK runs; also several times faster). */
+  simulateCrew?: boolean;
 }
 
 export type HeadlessOutcome = 'killed' | 'escaped' | 'timeout';
@@ -65,6 +68,7 @@ export function runHeadless(setup: HeadlessSetup, opts: HeadlessRunOptions): Hea
   if (setup.combatConfig) e.setCombatConfig(setup.combatConfig);
   e.setSimulationSeed(opts.seed); // reseeds and resets
   e.applyDeckLoadout(opts.slots, setup.weapons);
+  e.crewSimEnabled = opts.simulateCrew ?? true;
   const hull0 = e.behemoth.maxHullHp = 1e9;
   e.behemoth.hullHp = hull0; // never sink: measure damage over the whole engagement
   e.spawnCreature(opts.creatureId, true);

@@ -24,7 +24,7 @@ const MEASURED_METHOD = 'sailing-v1';
  * times without changing any stat (damage rules in math.ts, behavior runtime, aggression, measuring method):
  * older runs then show as stale and stop calibrating the Predicted matrix.
  */
-export const MEASURED_RULES_VERSION = '2026-12-07'; // deck build grid (creatures target buildings where they stand), new crew behaviour
+export const MEASURED_RULES_VERSION = '2026-12-08'; // crew not simulated in Measured runs (weapons vs creature only)
 export const measuredTurnForSeed = (seed: number) => (seed % 2 === 1 ? 1 : -1) * MEASURED_TURN_DEG_PER_S;
 
 export interface MeasuredCell {
@@ -103,7 +103,7 @@ export function runMeasuredMatrix(
     const t0 = performance.now();
     while (i < jobs.length && performance.now() - t0 < 40) {
       const j = jobs[i++];
-      const r = runHeadless(setup, { creatureId: j.c, slots: decks[j.w].slots, seed: j.seed, maxSeconds: MEASURED_MAX_SECONDS, fightToDeath: true, turnDegPerSec: measuredTurnForSeed(j.seed), speedKts: MEASURED_SPEED_KTS, keepDeckAlive });
+      const r = runHeadless(setup, { creatureId: j.c, slots: decks[j.w].slots, seed: j.seed, maxSeconds: MEASURED_MAX_SECONDS, fightToDeath: true, turnDegPerSec: measuredTurnForSeed(j.seed), speedKts: MEASURED_SPEED_KTS, keepDeckAlive, simulateCrew: false });
       const k = cellKey(j.w, j.c);
       const a = (acc[k] ||= { ttk: [], runs: 0 });
       a.runs++;

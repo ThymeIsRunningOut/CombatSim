@@ -153,6 +153,13 @@ export class SimulationEngine {
   logMessages: Array<{ id: string; time: number; text: string; type: 'info' | 'warn' | 'danger' | 'success' }> = [];
   timeElapsed: number = 0;
 
+  /**
+   * Crew simulation on / off (Dec 8 2026). Off for Measured TTK runs (headless `simulateCrew: false`): weapons vs
+   * creature only. Crew stay on deck as static targets (creature strikes can still hit them), but they don't move,
+   * shelter, get snatched, or engage / fire PDWs. The crew tick is most of a headless run's cost.
+   */
+  crewSimEnabled: boolean = true;
+
   // Benchmark calibration mode (matches analytical TTK matrix exactly)
   benchmarkMode: boolean = false;
   benchmarkSingleMount: boolean = true;
@@ -1925,7 +1932,9 @@ export class SimulationEngine {
       if (armed.length) this.addLog(`[CREW] Combat over: ${armed.length} armed crew stood down.`, 'info');
     }
     this.behemoth.inCombat = inCombat;
-    const crewResult = tickCrewSimulation(
+    const crewResult = !this.crewSimEnabled
+      ? { agents: this.crewAgents, pdwShots: [], logs: [], casualties: 0, snatchedCount: 0, savedCount: 0 }
+      : tickCrewSimulation(
       this.crewAgents,
       this.behemoth,
       shipHostiles,
@@ -2017,6 +2026,7 @@ export class SimulationEngine {
   engageCrew(ids: string[]): { engaged: number; noKit: number; already: number } {
     const set = new Set(ids);
     const out = { engaged: 0, noKit: 0, already: 0 };
+    if (!this.crewSimEnabled) return out; // crew simulation off (Measured runs): nobody engages
     for (const a of this.crewAgents) {
       if (!set.has(a.id)) continue;
       if (a.engaged) { out.already++; continue; }

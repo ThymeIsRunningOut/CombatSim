@@ -599,7 +599,7 @@ export const TTKMatrix: React.FC<TTKMatrixProps> = ({
             {matrixMode === 'simulated'
               ? 'Estimate: one turret, average arc coverage and behaviour factors. Fast to update; check it against Measured.'
               : matrixMode === 'measured'
-              ? `Measured in the real simulation: the ALL GATLINGS / ALL GRENADES / ALL PHOTONS decks vs one creature, ${MEASURED_SEEDS} seeds, Behemoth sailing a slow circle (${MEASURED_SPEED_KTS} kts, turning ${MEASURED_TURN_DEG_PER_S}°/s, direction alternates by seed), TTK from first hit to kill (max ${MEASURED_MAX_SECONDS} s).`
+              ? `Measured in the real simulation: the ALL GATLINGS / ALL GRENADES / ALL PHOTONS decks vs one creature, ${MEASURED_SEEDS} seeds, Behemoth sailing a slow circle (${MEASURED_SPEED_KTS} kts, turning ${MEASURED_TURN_DEG_PER_S}°/s, direction alternates by seed), TTK from first hit to kill (max ${MEASURED_MAX_SECONDS} s). Weapons vs creature only: crew aren't simulated (no PDW fire, no sheltering).`
               : 'Stationary line-of-sight benchmark assuming uninterrupted firing uptime and zero line-of-sight obstruction.'}
             {' '}Efficiency ratings: <span className="text-emerald-400 font-bold">Green (Efficient)</span>, <span className="text-yellow-400 font-bold">Yellow (Semi-Efficient)</span>, and <span className="text-rose-400 font-bold">Red (Inefficient)</span>.
           </p>

@@ -1,7 +1,7 @@
 {
   "version": "1.0",
   "units": "metric-v2",
-  "timestamp": "2026-12-08T15:21:53.991Z",
+  "timestamp": "2026-12-08T15:24:20.049Z",
   "weapons": [
     {
       "id": "gatling_gun",
@@ -55,7 +55,7 @@
       "color": "#a855f7",
       "distance": 1200,
       "spreadDeg": 0,
-      "shootingArea": 10,
+      "shootingArea": 1,
       "pierceCount": 1
     },
     {
