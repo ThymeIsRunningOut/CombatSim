@@ -2,7 +2,7 @@ import { WeaponDef, CreatureDef, TTKResult, TTKThresholds, CombatConfig, FleetSh
 import { DEFAULT_COMBAT_CONFIG } from './relations';
 import { calculateDamageAgainstCreature } from './math';
 import { knotsSpeedToPxPerSec, knotsSpeedToMps, metersToPx, CROWD_DISPERSION_DEFAULT_M, LEGACY_PX_SPEED_RESCALE } from './measurements';
-import { traverseArcDeg, isContinuousWeapon, isSprayWeapon, isBeamWeapon } from './weapons';
+import { traverseArcDeg, isContinuousWeapon, isSprayWeapon, isBeamWeapon, firingDuty } from './weapons';
 
 /**
  * Computes deterministic analytical Time-To-Kill (TTK) across any Weapon vs Creature matchup.
@@ -135,7 +135,7 @@ export function calculateBehaviorExposure(weapon: WeaponDef, creature: CreatureD
  */
 export function powerBarrierShare(weapon: WeaponDef, charges: number | undefined, cooldown: number, hitFactor: number): number {
   if (!charges || charges <= 0) return 0;
-  const duty = (weapon.fireDuration || 3) / Math.max(1e-6, (weapon.fireDuration || 3) + (weapon.cooldownDuration || 0));
+  const duty = firingDuty(weapon);
   const chargesPerSec = (isContinuousWeapon(weapon) ? 1 : (weapon.fireRate || 1) * Math.max(0.01, hitFactor)) * duty;
   return Math.min(0.95, charges / (chargesPerSec * Math.max(0, cooldown) + charges));
 }
@@ -183,7 +183,6 @@ export function calculateAnalyticalTTK(
 
   let burstFiredDuration = 0;
   const fireDurationLimit = weapon.fireDuration || 3.0;
-  const burstCooldown = weapon.cooldownDuration || 2.0;
 
   // Swarm dispersion & hit capacity analysis:
   // Unless there is true AOE or explosive fall-off, each hit can only damage a limited number of creatures
@@ -218,7 +217,7 @@ export function calculateAnalyticalTTK(
     }
   }
 
-  // One target per burst (beam vs swarm): each burst kills at most one member, then the beam goes to cooldown
+  // One target per burst (beam vs swarm): each burst kills at most one member, then the beam recharges
   const lockPerBurst = continuous && isSwarm && !!weapon.oneTargetPerBurst;
   let burstTargetHp = singleEntityHp + singleEntityArmor;
 
@@ -230,12 +229,14 @@ export function calculateAnalyticalTTK(
       totalTime += weapon.reloadTime;
       ammoInMag = weapon.ammoCapacity;
       burstFiredDuration = 0;
+      burstTargetHp = singleEntityHp + singleEntityArmor;
       continue;
     }
 
-    // Check burst cooldown duration limit
-    if (burstFiredDuration >= fireDurationLimit) {
-      totalTime += burstCooldown;
+    // Burst over (Fire Duration reached): the mount recharges and starts the next burst full
+    if (burstFiredDuration >= fireDurationLimit - 1e-9) {
+      totalTime += weapon.reloadTime;
+      ammoInMag = weapon.ammoCapacity;
       burstFiredDuration = 0;
       burstTargetHp = singleEntityHp + singleEntityArmor;
       continue;

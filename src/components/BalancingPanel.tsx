@@ -135,19 +135,16 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
       dps: 180,
       fireRate: 1.5,
       fireDuration: 3.0,
-      cooldownDuration: 2.0,
       projectileSpeed: 1000, // m/s
       trajectory: 'Line',
       aoe: 38, // m
       coneRadius: 1, // m at 1 m -> ±45° traverse
       shootingArea: 2, // m barrel radius
       distance: 1200, // m (0 = infinite)
-      detectionRange: 1200, // m
       spreadDeg: 2,
       turnSpeed: 90,
       duration: 0.1,
       pushback: 40,
-      cooldown: 0.66,
       ammoType: 'Kinetic Shells',
       ammoCapacity: 30,
       ammoPerShot: 1,
@@ -296,12 +293,12 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
   };
 
   return (
-    <div className="h-full flex flex-col p-4 lg:p-6 overflow-y-auto lg:overflow-hidden bg-[#070e1a] w-full">
+    <div className="h-full flex flex-col p-4 lg:p-6 overflow-y-auto lg:overflow-hidden bg-slate-950 w-full">
       {/* Header & Tabs */}
       <div className="mb-6 flex-shrink-0 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-3">
-            <h2 className="text-xl font-bold font-mono text-slate-100 flex items-center gap-2">
+            <h2 className="text-lg font-semibold uppercase tracking-wider text-white flex items-center gap-2">
               DESIGNER BALANCING INSPECTOR
               <span className="text-xs px-2 py-0.5 rounded bg-cyan-950 text-cyan-400 border border-cyan-800">REAL-TIME PARAMETERS</span>
             </h2>
@@ -365,7 +362,7 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
             <button
               onClick={() => setTab('weapons')}
               className={`px-3 py-1.5 rounded text-xs font-mono font-semibold transition-all ${
-                tab === 'weapons' ? 'bg-cyan-500 text-slate-950 shadow' : 'text-slate-400 hover:text-white'
+                tab === 'weapons' ? 'g-tab-active' : 'text-slate-400 hover:text-white'
               }`}
             >
               WEAPONS & SYSTEMS
@@ -373,7 +370,7 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
             <button
               onClick={() => setTab('creatures')}
               className={`px-3 py-1.5 rounded text-xs font-mono font-semibold transition-all ${
-                tab === 'creatures' ? 'bg-cyan-500 text-slate-950 shadow' : 'text-slate-400 hover:text-white'
+                tab === 'creatures' ? 'g-tab-active' : 'text-slate-400 hover:text-white'
               }`}
             >
               CREATURES & THREATS
@@ -381,7 +378,7 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
             <button
               onClick={() => setTab('buildings')}
               className={`px-3 py-1.5 rounded text-xs font-mono font-semibold transition-all ${
-                tab === 'buildings' ? 'bg-cyan-500 text-slate-950 shadow' : 'text-slate-400 hover:text-white'
+                tab === 'buildings' ? 'g-tab-active' : 'text-slate-400 hover:text-white'
               }`}
             >
               BUILDINGS & STATIONS
@@ -389,7 +386,7 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
             <button
               onClick={() => setTab('crew')}
               className={`px-3 py-1.5 rounded text-xs font-mono font-semibold transition-all ${
-                tab === 'crew' ? 'bg-cyan-500 text-slate-950 shadow' : 'text-slate-400 hover:text-white'
+                tab === 'crew' ? 'g-tab-active' : 'text-slate-400 hover:text-white'
               }`}
             >
               CREW & DECK DEFENSE
@@ -397,7 +394,7 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
             <button
               onClick={() => setTab('relations')}
               className={`px-3 py-1.5 rounded text-xs font-mono font-semibold transition-all ${
-                tab === 'relations' ? 'bg-cyan-500 text-slate-950 shadow' : 'text-slate-400 hover:text-white'
+                tab === 'relations' ? 'g-tab-active' : 'text-slate-400 hover:text-white'
               }`}
             >
               RELATIONS
@@ -405,7 +402,7 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
             <button
               onClick={() => setTab('fleets')}
               className={`px-3 py-1.5 rounded text-xs font-mono font-semibold transition-all ${
-                tab === 'fleets' ? 'bg-cyan-500 text-slate-950 shadow' : 'text-slate-400 hover:text-white'
+                tab === 'fleets' ? 'g-tab-active' : 'text-slate-400 hover:text-white'
               }`}
             >
               FLEETS
@@ -459,7 +456,7 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
                 <div className="flex-1 mr-2 min-w-0">
                   <div className="text-xs font-bold truncate">{w.name}</div>
                   <div className="text-[10px] text-slate-400">
-                    {w.damageType} | {w.fireDuration || 3}s Fire • {w.cooldownDuration || 2}s CD
+                    {w.damageType} | {w.fireDuration || 3}s Fire • {w.reloadTime}s Recharge
                   </div>
                 </div>
 
@@ -603,27 +600,7 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
                     className="w-full accent-cyan-400"
                   />
                   <div className="text-[10px] text-slate-400 mt-1 font-mono">
-                    Weapon fires continuously for this duration before triggering cool down.
-                  </div>
-                </div>
-
-                {/* Cool Down Duration */}
-                <div className="p-3 bg-amber-950/20 border border-amber-800/40 rounded-lg">
-                  <div className="flex justify-between text-xs font-mono mb-2">
-                    <span className="text-amber-200 font-semibold">Cool Down Duration (Rest Interval)<StatHelp k="weapon.cooldownDuration" /></span>
-                    <span className="text-amber-400 font-bold">{selectedWeapon.cooldownDuration || 2.0}s</span>
-                  </div>
-                  <input
-                    type="range"
-                    min="0.2"
-                    max="15.0"
-                    step="0.1"
-                    value={selectedWeapon.cooldownDuration || 2.0}
-                    onChange={(e) => updateWeapon('cooldownDuration', Number(e.target.value))}
-                    className="w-full accent-amber-400"
-                  />
-                  <div className="text-[10px] text-slate-400 mt-1 font-mono">
-                    How many seconds weapon must vent heat/cool down before firing again.
+                    One burst lasts this long, then the mount recharges (Reload). Running out of charges ends it early.
                   </div>
                 </div>
 
@@ -683,10 +660,10 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
                   </>
                 )}
 
-                {/* Distance (UE) — max travel, 0 = infinite */}
+                {/* Range (UE Distance) — engagement range and max travel, 0 = infinite */}
                 <div>
                   <div className="flex justify-between text-xs font-mono mb-1.5">
-                    <span className="text-slate-300">Distance (max travel)<StatHelp k="weapon.distance" /></span>
+                    <span className="text-slate-300">Range (Distance)<StatHelp k="weapon.distance" /></span>
                     <span className="text-cyan-400 font-bold">{selectedWeapon.distance ? `${fmtMeters(selectedWeapon.distance).m} m` : '∞'}</span>
                   </div>
                   <input
@@ -702,23 +679,6 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
                     <span>{selectedWeapon.distance ? `${fmtMeters(selectedWeapon.distance).uu.toLocaleString()} UU` : 'infinite (0)'}</span>
                     <span className="text-slate-400">{selectedWeapon.distance ? `${fmtMeters(selectedWeapon.distance).tiles} Tiles` : ''}</span>
                   </div>
-                </div>
-
-                {/* Detection Range — engagement starts inside it */}
-                <div>
-                  <div className="flex justify-between text-xs font-mono mb-1.5">
-                    <span className="text-slate-300">Detection Range<StatHelp k="weapon.detectionRange" /></span>
-                    <span className="text-cyan-400 font-bold">{fmtMeters(selectedWeapon.detectionRange).m} m · {fmtMeters(selectedWeapon.detectionRange).uu.toLocaleString()} UU</span>
-                  </div>
-                  <input
-                    type="range"
-                    min="100"
-                    max="3000"
-                    step="10"
-                    value={selectedWeapon.detectionRange}
-                    onChange={(e) => updateWeapon('detectionRange', Number(e.target.value))}
-                    className="w-full accent-cyan-400"
-                  />
                 </div>
 
                 {/* Projectile Speed */}
@@ -835,7 +795,7 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
                 {/* Reload Time */}
                 <div>
                   <div className="flex justify-between text-xs font-mono mb-2">
-                    <span className="text-slate-300">Reload Duration (sec)<StatHelp k="weapon.reloadTime" /></span>
+                    <span className="text-slate-300">Recharge Time (sec)<StatHelp k="weapon.reloadTime" /></span>
                     <span className="text-cyan-400 font-bold">{selectedWeapon.reloadTime}s</span>
                   </div>
                   <input
@@ -2363,53 +2323,10 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
             </p>
           </div>
 
-          {/* Section 1: Simulated On-Deck Population */}
-          <div className="bg-slate-900/40 border border-slate-800/80 rounded-xl p-4 flex flex-col gap-4">
-            <div className="flex items-center gap-2 text-sm font-mono font-bold text-cyan-300">
-              <Users className="w-4 h-4 text-cyan-400" />
-              <span>1. ON-DECK CREW ACTIVE POPULATION (BOIDS FLOCKING)</span>
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-              {/* Min On-Deck Percent */}
-              <div className="p-3 bg-cyan-950/20 border border-cyan-800/40 rounded-lg">
-                <div className="flex justify-between text-xs font-mono mb-2">
-                  <span className="text-cyan-200 font-semibold">Min Active Crew on Deck (%)<StatHelp k="crew.minOnDeckPercent" /></span>
-                  <span className="text-cyan-400 font-bold">{crewConfig.minOnDeckPercent}%</span>
-                </div>
-                <input
-                  type="range"
-                  min="5"
-                  max="100"
-                  step="5"
-                  value={crewConfig.minOnDeckPercent}
-                  onChange={(e) => updateCrewConfig('minOnDeckPercent', Number(e.target.value))}
-                  className="w-full accent-cyan-400 cursor-pointer"
-                />
-                <div className="text-[10px] text-slate-500 font-mono mt-1">
-                  Baseline minimum fraction of crew visibly walking between deck stations.
-                </div>
-              </div>
-
-              {/* Max On-Deck Percent */}
-              <div className="p-3 bg-cyan-950/20 border border-cyan-800/40 rounded-lg">
-                <div className="flex justify-between text-xs font-mono mb-2">
-                  <span className="text-cyan-200 font-semibold">Max Active Crew on Deck (%)<StatHelp k="crew.maxOnDeckPercent" /></span>
-                  <span className="text-cyan-400 font-bold">{crewConfig.maxOnDeckPercent}%</span>
-                </div>
-                <input
-                  type="range"
-                  min="5"
-                  max="100"
-                  step="5"
-                  value={crewConfig.maxOnDeckPercent}
-                  onChange={(e) => updateCrewConfig('maxOnDeckPercent', Number(e.target.value))}
-                  className="w-full accent-cyan-400 cursor-pointer"
-                />
-                <div className="text-[10px] text-slate-500 font-mono mt-1">
-                  Upper ceiling for crew milling about the deck corridors during active operations.
-                </div>
-              </div>
-            </div>
+          {/* Dec 2026: the on-deck share settings are no longer used (crew wander when calm; run / hide / fight in combat). */}
+          <div className="text-[11px] text-slate-500 font-mono">
+            Crew behaviour: calm → everyone wanders the deck; combat (a creature hunting the ship) → housed crew shelter in their housing
+            (25% of their building's damage), unhoused crew run around the deck, crew engaged in Crew Management spend a Personal Defence Kit charge and fight.
           </div>
 
           {/* Section 2: Creature Deck Attack & Lethality */}
@@ -2439,29 +2356,6 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
                 />
                 <div className="text-[10px] text-slate-500 font-mono mt-1">
                   Probability that a direct strike on an exposed crewmember kills them instantly.
-                </div>
-              </div>
-
-              {/* Hurt Hidden Chance */}
-              <div className="p-3 bg-rose-950/20 border border-rose-800/40 rounded-lg">
-                <div className="flex justify-between text-xs font-mono mb-2">
-                  <span className="text-rose-200 font-semibold flex items-center gap-1">
-                    <Shield className="w-3.5 h-3.5 text-amber-400" />
-                    Chance to Hurt Hidden Crewmember
-                  <StatHelp k="crew.hurtHiddenChance" /></span>
-                  <span className="text-amber-400 font-bold">{(crewConfig.hurtHiddenChance * 100).toFixed(0)}%</span>
-                </div>
-                <input
-                  type="range"
-                  min="0"
-                  max="1"
-                  step="0.05"
-                  value={crewConfig.hurtHiddenChance}
-                  onChange={(e) => updateCrewConfig('hurtHiddenChance', Number(e.target.value))}
-                  className="w-full accent-amber-400 cursor-pointer"
-                />
-                <div className="text-[10px] text-slate-500 font-mono mt-1">
-                  Probability that assaults on Housing modules breach the interior and injure sheltered crew.
                 </div>
               </div>
 
@@ -2511,7 +2405,7 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
           <div className="bg-slate-900/40 border border-slate-800/80 rounded-xl p-4 flex flex-col gap-4">
             <div className="flex items-center gap-2 text-sm font-mono font-bold text-amber-300">
               <Swords className="w-4 h-4 text-amber-400" />
-              <span>3. CREW PERSONAL DEFENSE WEAPONS (PDW - ATTACK STANCE)</span>
+              <span>3. CREW PERSONAL DEFENSE WEAPONS (PDW - ARMED CREW)</span>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
               {/* PDW Damage */}
@@ -2530,7 +2424,7 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
                   className="w-full accent-amber-400 cursor-pointer"
                 />
                 <div className="text-[10px] text-slate-500 font-mono mt-1">
-                  Default chip damage dealt by sidearms (1-2 DMG).
+                  Damage per shot of an armed crew member's rifle (Physical: Armor Class applies, minimum 1).
                 </div>
               </div>
 
@@ -2570,7 +2464,7 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
                   className="w-full accent-amber-400 cursor-pointer"
                 />
                 <div className="text-[10px] text-slate-500 font-mono mt-1">
-                  Rate of fire per engaging crewmember in ATTACK stance.
+                  Shots per second per armed crew member (engaged with a Personal Defence Kit charge).
                 </div>
               </div>
             </div>

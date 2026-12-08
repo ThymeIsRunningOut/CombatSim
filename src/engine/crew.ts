@@ -10,33 +10,27 @@ import {
 } from '../types/combat';
 import { distance, angleBetween, calculateDamageAgainstCreature } from './math';
 import { creatureAttackTargets } from './relations';
-import { buildingSlotLocalPose, flightDeckBoundsLocal, FLIGHT_DECK_X0_FRAC, FLIGHT_DECK_X1_FRAC, BUILDING_COLUMNS } from './navigation';
+import { flightDeckBoundsLocal } from './navigation';
+import { slotFootprintPos, BuildingFootprintPos, deckOccupancy, approachCells, deckGridGeometry, cellCenter, cellAt, DECK_COLS, DECK_ROWS, isDeckCell } from './deckGrid';
 import { random } from './rng';
 import { deckLocalToWorld, worldToDeckLocal, weaponSlotLocalPose } from './navigation';
 import { metersToPx } from './measurements';
+import { initialAssignment, rollCrewTraits, crewMaxHp } from './crewRoster';
+import { crewStatMods, CrewSpecies } from '../data/crewTraits';
 
-export interface BuildingSlotPos {
-  id: string;
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
+export type BuildingSlotPos = BuildingFootprintPos;
 
-/** Computes deck coordinates for non-combat building slots (same layout as navigation.buildingSlotLocalPose). */
+/** Deck coordinates of a building on the build grid: centroid, bounding box and cell rects (engine/deckGrid.ts). */
 export function getBuildingSlotPosition(
-  slot: { id: string; row: 'misc_a' | 'misc_b'; slotIndex: number },
+  slot: BuildingSlot,
   vesselCenter: { x: number; y: number; width: number; height: number }
 ): BuildingSlotPos {
-  const local = buildingSlotLocalPose(slot, vesselCenter.width, vesselCenter.height);
-  // Pads take 75% of the column (corridors between them) and 18% of the beam (leaves a promenade along the centreline, stays inside the flight deck)
-  const colSpacing = ((FLIGHT_DECK_X1_FRAC - FLIGHT_DECK_X0_FRAC) * vesselCenter.width) / BUILDING_COLUMNS;
+  const p = slotFootprintPos(slot, vesselCenter.width, vesselCenter.height);
   return {
-    id: slot.id,
-    x: vesselCenter.x + local.x,
-    y: vesselCenter.y + local.y,
-    width: colSpacing * 0.75,
-    height: vesselCenter.height * 0.18,
+    ...p,
+    x: vesselCenter.x + p.x,
+    y: vesselCenter.y + p.y,
+    cells: p.cells.map((c) => ({ ...c, x: vesselCenter.x + c.x, y: vesselCenter.y + c.y })),
   };
 }
 
@@ -46,7 +40,8 @@ export function syncCrewAgents(
   totalCrew: number,
   crewHp: number,
   vesselCenter: { x: number; y: number; width: number; height: number },
-  buildingSlots: BuildingSlot[]
+  buildingSlots: BuildingSlot[],
+  speciesMix?: Partial<Record<CrewSpecies, number>>
 ): CrewMemberAgent[] {
   const vW = vesselCenter.width;
   const vH = vesselCenter.height;
@@ -67,23 +62,16 @@ export function syncCrewAgents(
     const spawnX = minX + random() * (maxX - minX);
     const spawnY = minY + random() * (maxY - minY);
 
-    // Pick random initial building assignments
-    const housingSlots = buildingSlots.filter((b) => b.building && (b.building.crewRole === 'housing' || b.building.category === 'housing'));
-    const jobSlots = buildingSlots.filter((b) => b.building && b.building.crewRole !== 'housing' && b.building.category !== 'housing');
-
-    const assignedHousing = housingSlots.length > 0 ? housingSlots[idx % housingSlots.length].id : null;
-    const assignedJob = jobSlots.length > 0 ? jobSlots[idx % jobSlots.length].id : null;
-
-    agents.push({
+    const agent: CrewMemberAgent = {
       id: `crew_${idx}_${random().toString(36).slice(2, 7)}`,
       x: spawnX,
       y: spawnY,
       vx: (random() - 0.5) * 15,
       vy: (random() - 0.5) * 15,
       status: 'wandering',
-      targetSlotId: assignedJob || assignedHousing || (buildingSlots[0]?.id ?? null),
-      assignedHousingSlotId: assignedHousing,
-      assignedJobSlotId: assignedJob,
+      targetSlotId: buildingSlots[0]?.id ?? null,
+      assignedHousingSlotId: null,
+      assignedJobSlotId: null,
       hiddenInSlotId: null,
       snatchedByCreatureId: null,
       hp: crewHp,
@@ -91,7 +79,20 @@ export function syncCrewAgents(
       attackCooldown: random() * 0.8,
       targetCreatureId: null,
       wanderTimer: 2 + random() * 4,
-    });
+      name: '',
+      species: 'human',
+      specialization: null,
+      engaged: false,
+      morale: 50,
+    };
+    // Identity (deterministic from the id, never uses the engine RNG) and initial staffing: each building gets
+    // its required crew, as the slot counts used to start (everyone else unassigned)
+    rollCrewTraits(agent, speciesMix);
+    agent.maxHp = crewMaxHp(agent, crewHp);
+    agent.hp = agent.maxHp;
+    initialAssignment(agent, agents, buildingSlots);
+    agent.targetSlotId = agent.assignedJobSlotId || agent.assignedHousingSlotId || agent.targetSlotId;
+    agents.push(agent);
   }
 
   return agents;
@@ -106,17 +107,19 @@ export interface CrewSimulationResult {
   savedCount: number;
 }
 
-/** Ticks boids flocking, navigation, stances, PDW attacks, and creature snatch mechanics */
+/** Ticks crew behaviour (wander / shelter / run / fight, storm sheltering), deck navigation, PDW attacks and creature snatches */
 export function tickCrewSimulation(
   agents: CrewMemberAgent[],
   behemoth: BehemothState,
   creatures: CreatureRuntimeInstance[],
   creatureDefs: Map<string, CreatureDef>,
   vesselCenter: { x: number; y: number; width: number; height: number },
-  dt: number
+  dt: number,
+  underwaterDamageReduction = 0.65 // CombatConfig: PDW hits on submerged creatures are reduced like turret hits
 ): CrewSimulationResult {
   const config = behemoth.crewConfig;
-  const stance = behemoth.crewStance;
+  const inCombat = !!behemoth.inCombat;
+  const inStorm = !!behemoth.stormActive; // dangerous event: housed crew always shelter (beats attacking)
   const heading = behemoth.heading || 0;
   const logs: CrewSimulationResult['logs'] = [];
   const pdwShots: CrewPdwShot[] = [];
@@ -128,30 +131,95 @@ export function tickCrewSimulation(
   const vH = vesselCenter.height;
 
   // Deck walking boundaries in local coordinates (origin at vessel center): the flight deck only
-  const { minX, maxX, minY, maxY } = flightDeckBoundsLocal(vW, vH);
 
-  // Pre-calculate building positions in local coordinates
+  // Building footprints (cell rects) and their entry points: free cells next to each footprint
   const slotPositions = new Map<string, BuildingSlotPos>();
   const localVessel = { x: 0, y: 0, width: vW, height: vH };
+  const grid = deckGridGeometry(vW, vH);
+  // Deck walking boundaries in local coordinates: the deck grid's outer edge (notches and hole are blocked cells)
+  const minX = grid.x0 + 0.3, maxX = grid.x0 + DECK_COLS * grid.cw - 0.3;
+  const minY = grid.y0 + 0.3, maxY = grid.y0 + DECK_ROWS * grid.ch - 0.3;
+  const occ = deckOccupancy(behemoth.buildingSlots);
+  const entryPoints = new Map<string, Array<{ x: number; y: number }>>();
   for (const slot of behemoth.buildingSlots) {
-    slotPositions.set(slot.id, getBuildingSlotPosition(slot, localVessel));
+    if (!slot.building) continue;
+    const pos = getBuildingSlotPosition(slot, localVessel);
+    slotPositions.set(slot.id, pos);
+    const cells = approachCells(slot, occ).map(([c, r]) => cellCenter(grid, c, r));
+    entryPoints.set(slot.id, cells.length ? cells : [{ x: pos.x, y: pos.y }]);
   }
-
-  // Pre-filter operational housing buildings with available capacity
-  const housingBuildings = behemoth.buildingSlots.filter(
-    (b) => b.building && (b.building.crewRole === 'housing' || b.building.category === 'housing') && b.health > 0
-  );
-
-  // Count current hidden occupants per housing slot
-  const housingOccupancy = new Map<string, number>();
-  for (const h of housingBuildings) {
-    housingOccupancy.set(h.id, 0);
-  }
-  for (const a of agents) {
-    if (a.status === 'hidden' && a.hiddenInSlotId && housingOccupancy.has(a.hiddenInSlotId)) {
-      housingOccupancy.set(a.hiddenInSlotId, (housingOccupancy.get(a.hiddenInSlotId) || 0) + 1);
+  // Grid pathfinding: per-building distance maps over free cells (BFS from its entry cells), built on demand
+  const isFree = (c: number, r: number) => isDeckCell(c, r) && !occ.has(`${c},${r}`);
+  const flowCache = new Map<string, Int16Array>();
+  const flowFor = (slotId: string): Int16Array | null => {
+    const hit = flowCache.get(slotId);
+    if (hit) return hit;
+    const slot = behemoth.buildingSlots.find((b) => b.id === slotId);
+    if (!slot?.building) return null;
+    const dist = new Int16Array(DECK_COLS * DECK_ROWS).fill(-1);
+    const queue: number[] = [];
+    for (const [c, r] of approachCells(slot, occ)) { dist[r * DECK_COLS + c] = 0; queue.push(r * DECK_COLS + c); }
+    for (let q = 0; q < queue.length; q++) {
+      const idx = queue[q], c = idx % DECK_COLS, r = (idx - c) / DECK_COLS;
+      for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nc = c + dc, nr = r + dr;
+        if (!isFree(nc, nr) || dist[nr * DECK_COLS + nc] >= 0) continue;
+        dist[nr * DECK_COLS + nc] = dist[idx] + 1;
+        queue.push(nr * DECK_COLS + nc);
+      }
     }
-  }
+    flowCache.set(slotId, dist);
+    return dist;
+  };
+  /** Next point toward a building's entrance along free cells; `arrived` once standing in an entry cell. */
+  const pathStep = (slotId: string, x: number, y: number): { x: number; y: number; arrived: boolean } | null => {
+    const f = flowFor(slotId);
+    if (!f) return null;
+    let { col, row } = cellAt(grid, x, y);
+    col = Math.max(0, Math.min(DECK_COLS - 1, col));
+    row = Math.max(0, Math.min(DECK_ROWS - 1, row));
+    if (!isFree(col, row)) {
+      // Obstacle push leaves crew just outside a footprint edge: use the free cell they're actually standing on
+      let bd = 2.5;
+      for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+        const nc = col + dc, nr = row + dr;
+        if (!isFree(nc, nr)) continue;
+        const rx = grid.x0 + nc * grid.cw, ry = grid.y0 + nr * grid.ch;
+        const dd = Math.hypot(Math.max(rx - x, 0, x - (rx + grid.cw)), Math.max(ry - y, 0, y - (ry + grid.ch)));
+        if (dd < bd) { bd = dd; col = nc; row = nr; }
+      }
+    }
+    let best = isFree(col, row) && f[row * DECK_COLS + col] >= 0 ? { c: col, r: row, d: f[row * DECK_COLS + col] } : null;
+    if (best && best.d === 0) { const p = cellCenter(grid, col, row); return { ...p, arrived: true }; }
+    for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+      const nc = col + dc, nr = row + dr;
+      if (!isFree(nc, nr)) continue;
+      if (dc && dr && (!isFree(col + dc, row) || !isFree(col, row + dr))) continue; // no corner cutting
+      const d = f[nr * DECK_COLS + nc];
+      if (d >= 0 && (!best || d < best.d)) best = { c: nc, r: nr, d };
+    }
+    if (!best && !isFree(col, row)) {
+      // Standing inside a footprint or a dead pocket: head for the nearest walkable cell that has a route
+      let bd = Infinity;
+      for (let rr = Math.max(0, row - 3); rr <= Math.min(DECK_ROWS - 1, row + 3); rr++) {
+        for (let cc = Math.max(0, col - 3); cc <= Math.min(DECK_COLS - 1, col + 3); cc++) {
+          if (!isFree(cc, rr) || f[rr * DECK_COLS + cc] < 0) continue;
+          const dd = (cc - col) ** 2 + (rr - row) ** 2;
+          if (dd < bd) { bd = dd; best = { c: cc, r: rr, d: f[rr * DECK_COLS + cc] }; }
+        }
+      }
+    }
+    if (!best) return null; // walled in: no route home
+    const p = cellCenter(grid, best.c, best.r);
+    return { ...p, arrived: false };
+  };
+  const entryFor = (slotId: string, x: number, y: number) => {
+    const list = entryPoints.get(slotId);
+    if (!list) return null;
+    let best = list[0], bd = Infinity;
+    for (const p of list) { const d = distance(x, y, p.x, p.y); if (d < bd) { bd = d; best = p; } }
+    return best;
+  };
 
   // Identify active airborne/deck-threatening creatures with local coordinates
   const deckThreats: { creature: CreatureRuntimeInstance; localPos: { x: number; y: number } }[] = [];
@@ -171,12 +239,6 @@ export function tickCrewSimulation(
       deckThreats.push({ creature: c, localPos });
     }
   }
-
-  // Determine target on-deck simulation count
-  const minPercent = Math.max(5, Math.min(100, config.minOnDeckPercent));
-  const maxPercent = Math.max(minPercent, Math.min(100, config.maxOnDeckPercent));
-  const targetOnDeckRatio = (minPercent + maxPercent) / 200;
-  const targetSimulatedOnDeck = Math.max(1, Math.round(agents.length * targetOnDeckRatio));
 
   // Update each crew agent (in ship-local coordinates)
   for (let i = 0; i < agents.length; i++) {
@@ -244,108 +306,66 @@ export function tickCrewSimulation(
         agent.hp = 0;
         casualties++;
         logs.push({
-          text: `DECK CASUALTY: ${kidnapper.name} carried a crewmember overboard into the abyss!`,
+          text: `DECK CASUALTY: ${kidnapper.name} carried ${agent.name || 'a crewmember'} overboard into the abyss!`,
           type: 'danger',
         });
       }
       continue;
     }
 
-    // ---- 2. Stance: HIDE Behavior ----
-    if (stance === 'hide') {
-      if (agent.status === 'hidden') {
-        // Ensure the housing building is still standing
-        const slot = behemoth.buildingSlots.find((b) => b.id === agent.hiddenInSlotId);
-        if (!slot || slot.health <= 0) {
-          // Housing collapsed! Ejected onto deck
-          agent.status = 'fleeing';
-          agent.hiddenInSlotId = null;
-          logs.push({
-            text: `Housing module destroyed! Crew forced out onto the deck!`,
-            type: 'danger',
-          });
-        }
-        continue;
-      }
-
-      // Looking for available housing
-      let bestHousing: BuildingSlot | null = null;
-      let bestDist = Infinity;
-      for (const h of housingBuildings) {
-        const capacity = h.building?.maxCrew || 6;
-        const currentOcc = housingOccupancy.get(h.id) || 0;
-        if (currentOcc < capacity) {
-          const pos = slotPositions.get(h.id);
-          if (pos) {
-            const d = distance(agent.x, agent.y, pos.x, pos.y);
-            if (d < bestDist) {
-              bestDist = d;
-              bestHousing = h;
-            }
-          }
-        }
-      }
-
-      if (bestHousing) {
-        agent.status = 'seeking_shelter';
-        agent.targetSlotId = bestHousing.id;
-        const pos = slotPositions.get(bestHousing.id)!;
-        const distToShelter = distance(agent.x, agent.y, pos.x, pos.y);
-
-        if (distToShelter <= 14) {
-          // Successfully entered housing!
-          agent.status = 'hidden';
-          agent.hiddenInSlotId = bestHousing.id;
-          housingOccupancy.set(bestHousing.id, (housingOccupancy.get(bestHousing.id) || 0) + 1);
-          continue;
-        } else {
-          // Run quickly toward housing shelter
-          const angle = angleBetween(agent.x, agent.y, pos.x, pos.y);
-          const rad = (angle * Math.PI) / 180;
-          agent.vx = Math.cos(rad) * 65;
-          agent.vy = Math.sin(rad) * 65;
-        }
-      } else {
-        // No housing available or all housing full: run away!
-        agent.status = 'fleeing';
-      }
-    }
-
-    // In neutral or attack stance, if agent was previously hidden without reason, step back out onto deck
-    if (stance !== 'hide' && agent.status === 'hidden') {
-      agent.status = 'wandering';
+    const mods = crewStatMods(agent.species, agent.specialization);
+    const ownHousing = agent.assignedHousingSlotId
+      ? behemoth.buildingSlots.find((b) => b.id === agent.assignedHousingSlotId && b.building && b.health > 0)
+      : undefined;
+    let fleeingFromThreat = false;
+    let chasingThreat = false; // armed crew closing on a creature out of PDW range (skips wandering)
+    // Sheltering crew leave through a door of the building they were in (not where they stood when they vanished)
+    const stepOut = () => {
+      const from = agent.hiddenInSlotId;
       agent.hiddenInSlotId = null;
-    }
-
-    // In NEUTRAL stance, manage simulated on-deck crew count vs off-duty crew resting indoors
-    // In ATTACK stance, all crew are mobilized on deck in full combat readiness
-    if (stance === 'neutral' && deckThreats.length === 0 && i >= targetSimulatedOnDeck) {
-      // Off-duty crew remain sheltered inside their assigned buildings/quarters
-      const restSlotId = agent.assignedHousingSlotId || agent.assignedJobSlotId || (behemoth.buildingSlots[0]?.id ?? null);
-      if (restSlotId) {
-        agent.status = 'hidden';
-        agent.hiddenInSlotId = restSlotId;
-        continue;
+      const list = from ? entryPoints.get(from) : undefined;
+      if (list && list.length) {
+        const p = list[Math.floor(random() * list.length)];
+        agent.x = p.x + (random() - 0.5) * 2;
+        agent.y = p.y + (random() - 0.5) * 2;
+        agent.vx = 0; agent.vy = 0;
       }
-    }
+    };
 
-    // ---- 3. Stance: ATTACK (Personal Defense Weapons while staying actively mobile) ----
-    if (stance === 'attack') {
+    if (inStorm && ownHousing) {
+      // ---- 1b. Storm: anyone with living housing shelters there, even engaged crew in combat (the kit charge is
+      //      kept; they come back out to fight if the storm ends first). Same 75% shelter as in combat ----
+      if (agent.status === 'hidden' && agent.hiddenInSlotId === ownHousing.id) continue;
+      if (agent.status === 'hidden') stepOut(); // was in another building: leave it first
+      agent.status = 'hidden';
+      agent.hiddenInSlotId = ownHousing.id;
+      agent.targetSlotId = null;
+      agent.targetCreatureId = null;
+      agent.vx = 0;
+      agent.vy = 0;
+      continue;
+    } else if (!inCombat) {
+      // ---- 2. No combat: everyone wanders the deck (shelterers step back out) ----
+      if (agent.status === 'hidden') {
+        if (inStorm) logs.push({ text: `Housing destroyed! ${agent.name || 'A crewmember'} is forced out into the storm!`, type: 'danger' });
+        stepOut();
+      }
+      if (agent.status !== 'idle') agent.status = 'wandering';
+    } else if (agent.engaged) {
+      // ---- 3. Armed with a Personal Defence Kit charge and engaged: out on deck, attacking creatures ----
+      // Attacking takes priority over sheltering: leave the shelter and drop any walk home
+      if (agent.status === 'hidden') stepOut();
+      if (agent.status !== 'attacking') { agent.targetSlotId = null; agent.wanderTimer = 0; }
       agent.status = 'attacking';
-
       if (deckThreats.length > 0) {
-        // Find nearest creature that targets crew or buildings
+        // Nearest creature hunting the ship (any attack target: hull rammers too)
         let closestThreatItem: { creature: CreatureRuntimeInstance; localPos: { x: number; y: number } } | null = null;
         let closestDist = Infinity;
         for (const threatItem of deckThreats) {
-          const def = creatureDefs.get(threatItem.creature.defId);
-          const tgs = def ? creatureAttackTargets(def) : null;
-          if (def && tgs && (tgs.has('crew') || tgs.has('buildings'))) {
-            const d = distance(agent.x, agent.y, threatItem.localPos.x, threatItem.localPos.y);
-            if (d < closestDist) {
-              closestDist = d;
-              closestThreatItem = threatItem;
-            }
+          const d = distance(agent.x, agent.y, threatItem.localPos.x, threatItem.localPos.y);
+          if (d < closestDist) {
+            closestDist = d;
+            closestThreatItem = threatItem;
           }
         }
 
@@ -354,8 +374,22 @@ export function tickCrewSimulation(
           agent.targetCreatureId = closestThreat.id;
           agent.attackCooldown -= dt;
 
-          if (closestDist <= metersToPx(config.pdwRange) && agent.attackCooldown <= 0) {
-            agent.attackCooldown = 1 / Math.max(0.5, config.pdwFireRate);
+          const pdwRangePx = metersToPx(config.pdwRange * mods.pdwRange);
+          if (closestDist > pdwRangePx * 0.85) {
+            // Out of range: close in, toward the deck point nearest the creature
+            chasingThreat = true;
+            agent.targetSlotId = null;
+            const tx = Math.max(minX + 2, Math.min(maxX - 2, closestThreatItem.localPos.x));
+            const ty = Math.max(minY + 2, Math.min(maxY - 2, closestThreatItem.localPos.y));
+            if (distance(agent.x, agent.y, tx, ty) > 4) {
+              const rad = (angleBetween(agent.x, agent.y, tx, ty) * Math.PI) / 180;
+              const sp = 32 * mods.moveSpeed;
+              agent.vx += (Math.cos(rad) * sp - agent.vx) * 3 * dt;
+              agent.vy += (Math.sin(rad) * sp - agent.vy) * 3 * dt;
+            } else chasingThreat = false; // at the deck edge nearest it: hold and mill
+          }
+          if (closestDist <= pdwRangePx && agent.attackCooldown <= 0) {
+            agent.attackCooldown = 1 / Math.max(0.5, config.pdwFireRate * mods.pdwFireRate);
 
             // Fire PDW shot on the move!
             const def = creatureDefs.get(closestThreat.defId);
@@ -367,9 +401,10 @@ export function tickCrewSimulation(
                 if (closestThreat.barrierCharges <= 0) { closestThreat.barrierCharges = 0; closestThreat.invulnerableTimer = 0; }
               }
             } else if (def) {
+              const underwater = closestThreat.underwater ? 1 - Math.max(0, Math.min(1, underwaterDamageReduction)) : 1;
               const dmgResult = calculateDamageAgainstCreature(
                 'Physical',
-                config.pdwDamage,
+                config.pdwDamage * mods.pdwDamage * underwater,
                 closestThreat.physicalArmor,
                 closestThreat.armorClass,
                 closestThreat.energyResistance
@@ -382,15 +417,32 @@ export function tickCrewSimulation(
 
               // Add visual PDW tracer in world space
               const agentWorld = deckLocalToWorld(agent.x, agent.y, vesselCenter, heading);
+              // Aim point: the nearest live bat of a swarm, otherwise a spot on the creature's body
+              let aimX = closestThreat.x, aimY = closestThreat.y;
+              if (closestThreat.isSwarm && closestThreat.swarmEntities?.length) {
+                let bd = Infinity;
+                for (const ent of closestThreat.swarmEntities) {
+                  if (ent.hp <= 0) continue;
+                  const dd = (ent.x - agentWorld.x) ** 2 + (ent.y - agentWorld.y) ** 2;
+                  if (dd < bd) { bd = dd; aimX = ent.x; aimY = ent.y; }
+                }
+              } else {
+                const r = (closestThreat.radius || 10) * 0.4;
+                aimX += (random() - 0.5) * 2 * r;
+                aimY += (random() - 0.5) * 2 * r;
+              }
               pdwShots.push({
                 id: `pdw_${Date.now()}_${random()}`,
                 sourceX: agentWorld.x,
                 sourceY: agentWorld.y,
-                targetX: closestThreat.x + (random() - 0.5) * 8,
-                targetY: closestThreat.y + (random() - 0.5) * 8,
-                color: '#38bdf8',
-                lifetime: 0.08,
-                maxLifetime: 0.08,
+                targetX: aimX,
+                targetY: aimY,
+                color: '#7dd3fc',
+                lifetime: 0.2,
+                maxLifetime: 0.2,
+                sourceLocalX: agent.x,
+                sourceLocalY: agent.y,
+                targetCreatureId: closestThreat.id,
               });
             }
           }
@@ -404,57 +456,63 @@ export function tickCrewSimulation(
           }
         }
       }
-    }
-
-    // ---- 4. Stance: NEUTRAL (Run away from attacking creatures) ----
-    if (stance === 'neutral' || (stance === 'hide' && agent.status === 'fleeing')) {
+    } else if (ownHousing) {
+      // ---- 4. Housed: vanish into own quarters the moment combat starts, for the whole fight
+      //      (75% less damage; only hurt through the building) ----
+      if (agent.status === 'hidden' && agent.hiddenInSlotId === ownHousing.id) continue;
+      agent.status = 'hidden';
+      agent.hiddenInSlotId = ownHousing.id;
+      agent.targetSlotId = null;
+      agent.vx = 0;
+      agent.vy = 0;
+      continue;
+    } else {
+      // ---- 5. Unhoused (or their housing is gone): run around the deck, away from creatures close by ----
+      if (agent.status === 'hidden') {
+        stepOut();
+        logs.push({ text: `Housing destroyed! ${agent.name || 'A crewmember'} is forced out onto the deck!`, type: 'danger' });
+      }
+      agent.status = 'fleeing';
       let nearestThreatItem: { creature: CreatureRuntimeInstance; localPos: { x: number; y: number } } | null = null;
-      let minThreatDist = 130; // Alert detection radius
+      let minThreatDist = 130; // alert radius
       for (const threatItem of deckThreats) {
         const d = distance(agent.x, agent.y, threatItem.localPos.x, threatItem.localPos.y);
-        if (d < minThreatDist) {
-          minThreatDist = d;
-          nearestThreatItem = threatItem;
-        }
+        if (d < minThreatDist) { minThreatDist = d; nearestThreatItem = threatItem; }
       }
-
       if (nearestThreatItem) {
-        agent.status = 'fleeing';
+        fleeingFromThreat = true;
         const fleeAngle = angleBetween(nearestThreatItem.localPos.x, nearestThreatItem.localPos.y, agent.x, agent.y);
         const rad = (fleeAngle * Math.PI) / 180;
-        agent.vx = Math.cos(rad) * 60;
-        agent.vy = Math.sin(rad) * 60;
-      } else {
-        agent.status = 'wandering';
+        agent.vx = Math.cos(rad) * 60 * mods.moveSpeed;
+        agent.vy = Math.sin(rad) * 60 * mods.moveSpeed;
       }
     }
 
     // ---- 5. Boids Flocking & Navigation Along Deck Corridors ----
-    // Crew continue active mobility even in ATTACK stance
-    if (agent.status === 'wandering' || agent.status === 'idle' || agent.status === 'attacking') {
+    // Wandering, armed and running crew move between buildings (running crew at a jog, without a threat close by)
+    if (agent.status === 'wandering' || agent.status === 'idle' || (agent.status === 'attacking' && !chasingThreat) || (agent.status === 'fleeing' && !fleeingFromThreat)) {
       agent.wanderTimer -= dt;
 
       // Pick a new destination along corridors occasionally
       if (agent.wanderTimer <= 0 || !agent.targetSlotId) {
-        agent.wanderTimer = 2.5 + random() * 4;
+        agent.wanderTimer = (agent.status === 'fleeing' ? 1.5 : 2.5) + random() * 4;
         const randomSlot = behemoth.buildingSlots[Math.floor(random() * behemoth.buildingSlots.length)];
         agent.targetSlotId = randomSlot ? randomSlot.id : null;
       }
 
       // Steer along corridors toward destination (central avenue or cross-aisles)
       if (agent.targetSlotId) {
-        const targetPos = slotPositions.get(agent.targetSlotId);
-        if (targetPos) {
-          // Waypoint sits in the central promenade facing the slot
-          const corridorX = targetPos.x;
-          const corridorY = targetPos.y < 0
-            ? targetPos.y + targetPos.height / 2 + 3.5  // Central promenade entrance for misc_a
-            : targetPos.y - targetPos.height / 2 - 3.5; // Central promenade entrance for misc_b
+        const step = pathStep(agent.targetSlotId, agent.x, agent.y);
+        const entry = step && !step.arrived ? step : entryFor(agent.targetSlotId, agent.x, agent.y);
+        if (entry) {
+          // Waypoint: the free deck cell next to the building nearest to the crew member
+          const corridorX = entry.x;
+          const corridorY = entry.y;
           const dToTarget = distance(agent.x, agent.y, corridorX, corridorY);
-          if (dToTarget > 8) {
+          if (dToTarget > 4) {
             const angle = angleBetween(agent.x, agent.y, corridorX, corridorY);
             const rad = (angle * Math.PI) / 180;
-            const wanderSpeed = agent.status === 'attacking' ? 32 : 24;
+            const wanderSpeed = (agent.status === 'fleeing' ? 44 : agent.status === 'attacking' ? 32 : 24) * mods.moveSpeed;
             agent.vx += (Math.cos(rad) * wanderSpeed - agent.vx) * 3 * dt;
             agent.vy += (Math.sin(rad) * wanderSpeed - agent.vy) * 3 * dt;
           } else {
@@ -497,15 +555,17 @@ export function tickCrewSimulation(
     }
 
     // Road-restoring guidance: gently steer crew back before they reach the flight deck edges
-    const softY = maxY * 0.85, softX0 = minX + 4, softX1 = maxX - 4;
-    if (agent.y < -softY) agent.vy += 26 * dt;
-    else if (agent.y > softY) agent.vy -= 26 * dt;
-    if (agent.x < softX0) agent.vx += 26 * dt;
-    else if (agent.x > softX1) agent.vx -= 26 * dt;
+    {
+      const softY = maxY * 0.85, softX0 = minX + 4, softX1 = maxX - 4;
+      if (agent.y < -softY) agent.vy += 26 * dt;
+      else if (agent.y > softY) agent.vy -= 26 * dt;
+      if (agent.x < softX0) agent.vx += 26 * dt;
+      else if (agent.x > softX1) agent.vx -= 26 * dt;
+    }
 
     // Clamp maximum speed
     const currentSpeed = Math.hypot(agent.vx, agent.vy);
-    const maxSpeed = agent.status === 'fleeing' ? 49 : 32;
+    const maxSpeed = (agent.status === 'fleeing' ? 49 : 32) * mods.moveSpeed;
     if (currentSpeed > maxSpeed) {
       agent.vx = (agent.vx / currentSpeed) * maxSpeed;
       agent.vy = (agent.vy / currentSpeed) * maxSpeed;
@@ -516,7 +576,7 @@ export function tickCrewSimulation(
     agent.y += agent.vy * dt;
 
     // Hard limit: crew never leave the flight deck (bounce off its edges)
-    if (agent.status !== 'hidden') { // snatched crew never reach this point
+    { // hidden and snatched crew never reach this point
       if (agent.x < minX) { agent.x = minX; agent.vx = Math.abs(agent.vx) * 0.5; }
       else if (agent.x > maxX) { agent.x = maxX; agent.vx = -Math.abs(agent.vx) * 0.5; }
       if (agent.y < minY) { agent.y = minY; agent.vy = Math.abs(agent.vy) * 0.5; }
@@ -524,62 +584,37 @@ export function tickCrewSimulation(
     }
 
     // Building Obstacle Avoidance & Corridor Wall Collision:
-    // Prevent crew from running over buildings (unless entering shelter in 'hide' mode)
-    if (agent.status !== 'hidden') {
-      const isEnteringShelter = agent.status === 'seeking_shelter' && agent.targetSlotId;
+    // Prevent crew from running over buildings
+    {
 
-      for (const [sId, bPos] of slotPositions) {
-        if (isEnteringShelter && sId === agent.targetSlotId) continue;
-
-        const bMargin = 1.0;
-        const bLeft = bPos.x - bPos.width / 2 - bMargin;
-        const bRight = bPos.x + bPos.width / 2 + bMargin;
-        const bTop = bPos.y - bPos.height / 2 - bMargin;
-        const bBottom = bPos.y + bPos.height / 2 + bMargin;
-
-        if (agent.x >= bLeft && agent.x <= bRight && agent.y >= bTop && agent.y <= bBottom) {
-          // Inside building footprint: deflect into nearest corridor
-          const dLeft = agent.x - bLeft;
-          const dRight = bRight - agent.x;
-          const dTop = agent.y - bTop;
-          const dBottom = bBottom - agent.y;
-          const minD = Math.min(dLeft, dRight, dTop, dBottom);
-
-          if (minD === dTop) {
-            agent.y = bTop - 0.5;
-            agent.vy = -Math.abs(agent.vy) * 0.5 - 5; // push toward port corridor
-          } else if (minD === dBottom) {
-            agent.y = bBottom + 0.5;
-            agent.vy = Math.abs(agent.vy) * 0.5 + 5; // push toward central promenade
-          } else if (minD === dLeft) {
-            agent.x = bLeft - 0.5;
-            agent.vx = -Math.abs(agent.vx) * 0.5 - 5; // push toward cross-corridor
-          } else {
-            agent.x = bRight + 0.5;
-            agent.vx = Math.abs(agent.vx) * 0.5 + 5; // push toward cross-corridor
+      // Standing on a building cell or a blocked deck cell (hole, bow notches): step onto the nearest free cell.
+      // A whole-cell snap, so crew never bounce between two cells of the same footprint.
+      let { col, row } = cellAt(grid, agent.x, agent.y);
+      col = Math.max(0, Math.min(DECK_COLS - 1, col));
+      row = Math.max(0, Math.min(DECK_ROWS - 1, row));
+      const ownerId = occ.get(`${col},${row}`);
+      const onBlocked = !isDeckCell(col, row) || !!ownerId;
+      if (onBlocked) {
+        let best: { x: number; y: number } | null = null, bd = Infinity;
+        for (let rr = Math.max(0, row - 3); rr <= Math.min(DECK_ROWS - 1, row + 3); rr++) {
+          for (let cc = Math.max(0, col - 3); cc <= Math.min(DECK_COLS - 1, col + 3); cc++) {
+            if (!isFree(cc, rr)) continue;
+            const rx = grid.x0 + cc * grid.cw, ry = grid.y0 + rr * grid.ch;
+            const px = Math.max(rx + 0.3, Math.min(rx + grid.cw - 0.3, agent.x));
+            const py = Math.max(ry + 0.3, Math.min(ry + grid.ch - 0.3, agent.y));
+            const dd = Math.hypot(px - agent.x, py - agent.y);
+            if (dd < bd) { bd = dd; best = { x: px, y: py }; }
           }
+        }
+        if (best) {
+          const nx = best.x - agent.x, ny = best.y - agent.y;
+          if (Math.abs(nx) > 1e-6) agent.vx = Math.sign(nx) * (Math.abs(agent.vx) * 0.5 + 5);
+          if (Math.abs(ny) > 1e-6) agent.vy = Math.sign(ny) * (Math.abs(agent.vy) * 0.5 + 5);
+          agent.x = best.x; agent.y = best.y;
         }
       }
 
-      // Weapon Station Obstacle Deflection: prevent crew from getting stuck at turret mounts
-      for (const wSlot of behemoth.slots) {
-        const { x: wX, y: wY } = weaponSlotLocalPose(wSlot, vW);
-        const wHalf = 12;
-        if (
-          agent.x >= wX - wHalf &&
-          agent.x <= wX + wHalf &&
-          agent.y >= wY - wHalf &&
-          agent.y <= wY + wHalf
-        ) {
-          if (wY < 0) {
-            agent.y = wY + wHalf + 0.5;
-            agent.vy = Math.abs(agent.vy) * 0.5 + 12;
-          } else {
-            agent.y = wY - wHalf - 0.5;
-            agent.vy = -Math.abs(agent.vy) * 0.5 - 12;
-          }
-        }
-      }
+      // (Weapon mounts sit on the sponsons / stern outside the flight deck, so crew never meet them.)
     }
 
     // Hard Boundary Clamp to Deck
@@ -625,8 +660,6 @@ export function tickCrewSimulation(
       (a) => a.hp > 0 && a.status !== 'hidden' && a.status !== 'snatched'
     );
 
-    // Also check hidden crew if attacking a housing building
-    const hiddenCrew = agents.filter((a) => a.hp > 0 && a.status === 'hidden');
 
     // Attack cooldown/frequency check (driven by damageFrequency)
     // We attach an attack timer to the creature
@@ -660,7 +693,7 @@ export function tickCrewSimulation(
           nearestTarget.snatchedByCreatureId = creature.id;
           snatchedCount++;
           logs.push({
-            text: `SNATCH: ${creature.name} swooped in and snatched a crewmember from the deck!`,
+            text: `SNATCH: ${creature.name} swooped in and snatched ${nearestTarget.name || 'a crewmember'} from the deck!`,
             type: 'danger',
           });
         } else {
@@ -673,35 +706,18 @@ export function tickCrewSimulation(
             nearestTarget.hp = 0;
             casualties++;
             logs.push({
-              text: `FATAL STRIKE: ${creature.name} struck and killed a crewmember on deck!`,
+              text: `FATAL STRIKE: ${creature.name} struck and killed ${nearestTarget.name || 'a crewmember'} on deck!`,
               type: 'danger',
             });
           } else {
             logs.push({
-              text: `${creature.name} injured a crewmember on deck (${nearestTarget.hp}/${nearestTarget.maxHp} HP).`,
+              text: `${creature.name} injured ${nearestTarget.name || 'a crewmember'} on deck (${Math.round(nearestTarget.hp)}/${nearestTarget.maxHp} HP).`,
               type: 'warn',
             });
           }
         }
-      } else if (hiddenCrew.length > 0 && random() < config.hurtHiddenChance) {
-        // Chance to hurt hidden crewmember inside housing
-        const victim = hiddenCrew[Math.floor(random() * hiddenCrew.length)];
-        victim.hp -= config.damageAmount;
-
-        if (victim.hp <= 0) {
-          victim.hp = 0;
-          casualties++;
-          logs.push({
-            text: `INTRUSION CASUALTY: ${creature.name} breached housing quarters, killing a sheltering crewmember!`,
-            type: 'danger',
-          });
-        } else {
-          logs.push({
-            text: `Shrapnel struck housing quarters: sheltered crewmember injured (${victim.hp}/${victim.maxHp} HP)!`,
-            type: 'warn',
-          });
-        }
       }
+      // Crew sheltering in housing are not targeted: they are hurt only through their building
     }
   }
 

@@ -401,7 +401,7 @@ export const NodeCanvas: React.FC<NodeCanvasProps> = ({
       onWheel={handleWheel}
       onDragOver={handleDragOver}
       onDrop={handleDrop}
-      className="relative flex-1 h-full overflow-hidden bg-[#070e17] select-none cursor-crosshair"
+      className="relative flex-1 h-full overflow-hidden bg-slate-950 select-none cursor-crosshair"
       style={{
         backgroundImage: `radial-gradient(circle, rgba(30, 41, 59, 0.45) 1px, transparent 1px)`,
         backgroundSize: `${24 * zoom}px ${24 * zoom}px`,

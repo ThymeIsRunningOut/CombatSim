@@ -13,6 +13,10 @@ import { TTKMatrix } from './components/TTKMatrix';
 import { BalancingPanel } from './components/BalancingPanel';
 import { HeadlessRunsPanel } from './components/HeadlessRunsPanel';
 import { BehaviorEditor } from './components/behavior/BehaviorEditor';
+import { CrewManagementModal } from './components/CrewManagementModal';
+import { DeckBuilderModal } from './components/DeckBuilderModal';
+import type { DeckLayoutEntry } from './engine/deckGrid';
+import type { CrewSpecies } from './data/crewTraits';
 import { migratePresetSnapshot, migrateWeaponToV2, UNITS_VERSION, TREE_UNITS_VERSION } from './data/migrations';
 import { DEFAULT_COMBAT_CONFIG as DEFAULT_COMBAT_CONFIG_RELATIONS } from './engine/relations';
 
@@ -60,6 +64,10 @@ export function App() {
   const [isRunning, setIsRunning] = useState<boolean>(true);
   const [simSpeed, setSimSpeed] = useState<number>(1.0);
   const [savedNotification, setSavedNotification] = useState<string | null>(null);
+  const [crewMgmtOpen, setCrewMgmtOpen] = useState(false);
+  const [deckBuilderOpen, setDeckBuilderOpen] = useState(false);
+  // Deck build grid layout (saved_presets.json → deckLayout); null = the default deck
+  const [deckLayout, setDeckLayout] = useState<DeckLayoutEntry[] | null>(null);
 
   // Editable presets state with LocalStorage recovery
   const [weapons, setWeapons] = useState<WeaponDef[]>(() => {
@@ -251,11 +259,6 @@ export function App() {
   };
   const handleDeleteDeckPreset = (id: string) => setDeckPresets((prev) => prev.filter((p) => p.id !== id));
 
-  const handleSetCrewStance = (stance: CrewStance) => {
-    engineRef.current.setCrewStance(stance);
-    setTickCounter((prev) => prev + 1);
-  };
-
   // Clone Creature & Duplicate Behavior Tree
   const handleCloneCreature = (sourceId: string) => {
     const source = creatures.find((c) => c.id === sourceId);
@@ -320,6 +323,11 @@ export function App() {
           if (Array.isArray(data.fleetSpecies) && data.fleetSpecies.length > 0) setFleetSpecies(data.fleetSpecies);
           if (Array.isArray(data.fleetFactions) && data.fleetFactions.length > 0) setFleetFactions(data.fleetFactions);
           if (Array.isArray(data.deckPresets) && data.deckPresets.length > 0) setDeckPresets(data.deckPresets);
+          if (Array.isArray(data.deckLayout) && data.deckLayout.length > 0) {
+            if (Array.isArray(data.buildings) && data.buildings.length > 0) engineRef.current.setBuildingCatalog(migrateBuildingCategories(data.buildings));
+            engineRef.current.applyDeckLayout(data.deckLayout);
+            setDeckLayout(data.deckLayout);
+          }
           if (data.behaviorTrees && typeof data.behaviorTrees === 'object') {
             for (const [id, tree] of Object.entries(data.behaviorTrees)) {
               engineRef.current.behaviorTrees.set(id, tree as any);
@@ -347,6 +355,7 @@ export function App() {
     fleetSpecies,
     fleetFactions,
     deckPresets,
+    ...(deckLayout ? { deckLayout } : {}),
     behaviorTrees: Object.fromEntries(engineRef.current.behaviorTrees.entries()),
   });
 
@@ -385,7 +394,7 @@ export function App() {
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [weapons, creatures, buildings, crewConfig, hateMatrix, combatConfig, fleetSpecies, fleetFactions, deckPresets]);
+  }, [weapons, creatures, buildings, crewConfig, hateMatrix, combatConfig, fleetSpecies, fleetFactions, deckPresets, deckLayout]);
 
   // Debounced auto-save to project files whenever parameters change
   useEffect(() => {
@@ -394,7 +403,7 @@ export function App() {
       handleSaveToProjectFile(true);
     }, 2000);
     return () => clearTimeout(timer);
-  }, [weapons, creatures, buildings, crewConfig, hateMatrix, combatConfig, fleetSpecies, fleetFactions, deckPresets]);
+  }, [weapons, creatures, buildings, crewConfig, hateMatrix, combatConfig, fleetSpecies, fleetFactions, deckPresets, deckLayout]);
 
   // Export full configuration snapshot to a downloadable JSON file
   const handleExportConfigFile = () => {
@@ -444,6 +453,10 @@ export function App() {
           if (Array.isArray(data.fleetSpecies) && data.fleetSpecies.length > 0) setFleetSpecies(data.fleetSpecies);
           if (Array.isArray(data.fleetFactions) && data.fleetFactions.length > 0) setFleetFactions(data.fleetFactions);
           if (Array.isArray(data.deckPresets) && data.deckPresets.length > 0) setDeckPresets(data.deckPresets);
+          if (Array.isArray(data.deckLayout) && data.deckLayout.length > 0) {
+            engineRef.current.applyDeckLayout(data.deckLayout);
+            setDeckLayout(data.deckLayout);
+          }
           if (data.behaviorTrees && typeof data.behaviorTrees === 'object') {
             for (const [id, tree] of Object.entries(data.behaviorTrees)) {
               engineRef.current.behaviorTrees.set(id, tree as any);
@@ -513,7 +526,8 @@ export function App() {
       }
     }
 
-    // Update active building slots if definition changed
+    // Update active building slots if definition changed (and let the deck builder place the current definitions)
+    engine.setBuildingCatalog(buildings);
     for (const slot of engine.behemoth.buildingSlots) {
       if (slot.building) {
         const updatedB = buildings.find((b) => b.id === slot.building!.id);
@@ -557,6 +571,11 @@ export function App() {
   const handleReset = () => {
     engineRef.current.reset();
     engineRef.current.spawnCreature('dreadlot', true);
+    setTickCounter((prev) => prev + 1);
+  };
+
+  const handleToggleStorm = () => {
+    engineRef.current.setStorm(!engineRef.current.behemoth.stormActive);
     setTickCounter((prev) => prev + 1);
   };
 
@@ -643,8 +662,6 @@ export function App() {
       slot.currentAmmo = 0;
       slot.isFiring = false;
       slot.isReloading = false;
-      slot.isCoolingDown = false;
-      slot.cooldownDurationRemaining = 0;
       slot.currentFireDuration = 0;
     } else {
       const selectedW = weapons.find((w) => w.id === weaponId);
@@ -655,8 +672,6 @@ export function App() {
         slot.reloadProgress = 0;
         slot.cooldownRemaining = 0;
         slot.isFiring = false;
-        slot.isCoolingDown = false;
-        slot.cooldownDurationRemaining = 0;
         slot.currentFireDuration = 0;
       }
     }
@@ -669,8 +684,6 @@ export function App() {
       slot.currentAmmo = 0;
       slot.isFiring = false;
       slot.isReloading = false;
-      slot.isCoolingDown = false;
-      slot.cooldownDurationRemaining = 0;
       slot.currentFireDuration = 0;
     }
     setTickCounter((prev) => prev + 1);
@@ -687,25 +700,20 @@ export function App() {
       slot.reloadProgress = 0;
       slot.cooldownRemaining = 0;
       slot.isFiring = false;
-      slot.isCoolingDown = false;
-      slot.cooldownDurationRemaining = 0;
       slot.currentFireDuration = 0;
     }
     setTickCounter((prev) => prev + 1);
   };
 
+  /** HUD: swap a placed building's type (null removes it); keeps its grid spot when the new shape fits. */
   const handleAssignBuildingToSlot = (slotId: string, buildingId: string | null) => {
-    const slot = engineRef.current.behemoth.buildingSlots.find((s) => s.id === slotId);
-    if (!slot) return;
-    const def = buildingId ? buildings.find((b) => b.id === buildingId) || null : null;
-    slot.building = def ? { ...def } : null;
-    slot.maxHealth = def ? def.maxHealth : 0;
-    slot.health = def ? def.maxHealth : 0;
-    slot.isStunned = false;
-    slot.stunTimer = 0;
-    slot.isOffline = false;
-    slot.assignedCrew = def ? Math.min(def.requiredCrew || 1, engineRef.current.behemoth.crew) : 0;
-    engineRef.current.enforceCrewCap();
+    engineRef.current.setBuildingType(slotId, buildingId);
+    handleDeckLayoutChanged();
+  };
+
+  /** The deck builder / HUD changed the deck: save the layout with the presets. */
+  const handleDeckLayoutChanged = () => {
+    setDeckLayout(engineRef.current.getDeckLayout());
     setTickCounter((prev) => prev + 1);
   };
 
@@ -723,6 +731,13 @@ export function App() {
 
   const handleAssignCrewToBuilding = (slotId: string, delta: number) => {
     engineRef.current.assignCrewToBuilding(slotId, delta);
+    setTickCounter((prev) => prev + 1);
+  };
+
+  /** Crew Management: new species weights apply to the current crew and are saved with the crew config. */
+  const handleSetSpeciesMix = (mix: Partial<Record<CrewSpecies, number>>) => {
+    engineRef.current.setCrewSpeciesMix(mix);
+    setCrewConfig((prev) => ({ ...prev, speciesMix: mix }));
     setTickCounter((prev) => prev + 1);
   };
 
@@ -744,6 +759,8 @@ export function App() {
         simSpeed={simSpeed}
         setSimSpeed={setSimSpeed}
         onReset={handleReset}
+        stormActive={!!engineRef.current.behemoth.stormActive}
+        onToggleStorm={handleToggleStorm}
         onSaveToProjectFile={handleSaveToProjectFile}
         onExportConfigFile={handleExportConfigFile}
         onImportConfigFile={handleImportConfigFile}
@@ -770,7 +787,7 @@ export function App() {
             onSpawnFleet={handleSpawnFleet}
             onSetFleetAggression={handleSetFleetAggression}
             onToggleCreatureFlying={handleToggleCreatureFlying}
-            onSetCrewStance={handleSetCrewStance}
+            onOpenCrewManagement={() => setCrewMgmtOpen(true)}
           />
         )}
 
@@ -871,6 +888,31 @@ export function App() {
           onSaveDeckPreset={handleSaveDeckPreset}
           onDeleteDeckPreset={handleDeleteDeckPreset}
           onResetBehemoth={() => engineRef.current.resetBehemoth()}
+          onOpenCrewManagement={() => setCrewMgmtOpen(true)}
+          onOpenDeckBuilder={() => setDeckBuilderOpen(true)}
+        />
+      )}
+
+      {/* Crew Management (Behemoth Management → Crew): opened from the crew panel or the deck HUD */}
+      {crewMgmtOpen && currentMode === 'tactical' && (
+        <CrewManagementModal
+          engine={engineRef.current}
+          onClose={() => setCrewMgmtOpen(false)}
+          speciesMix={crewConfig.speciesMix}
+          onSetSpeciesMix={handleSetSpeciesMix}
+          onOpenDeckBuilder={() => setDeckBuilderOpen(true)}
+          onDeckChanged={handleDeckLayoutChanged}
+        />
+      )}
+
+      {/* Deck builder: place / move / rotate / remove buildings on the flight deck grid */}
+      {deckBuilderOpen && currentMode === 'tactical' && (
+        <DeckBuilderModal
+          engine={engineRef.current}
+          buildings={buildings}
+          onClose={() => setDeckBuilderOpen(false)}
+          onChanged={handleDeckLayoutChanged}
+          onResetDefault={() => { engineRef.current.applyDeckLayout(null); setDeckLayout(null); setTickCounter((p) => p + 1); }}
         />
       )}
     </div>

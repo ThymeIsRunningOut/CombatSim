@@ -33,7 +33,7 @@ const num = (v: number | undefined, unit = '') => (v === undefined || v === null
 function weaponTable(weapons: WeaponDef[]): string {
   const rows = weapons.map((w) => {
     const dmg = w.damageType === 'Physical' ? `${w.dpp} per hit` : `${w.dps} dps`;
-    const burst = `${w.fireDuration ?? '—'} s / ${w.cooldownDuration ?? '—'} s`;
+    const burst = `${w.fireDuration ?? '—'} s / ${w.reloadTime ?? '—'} s`;
     const special = [
       w.trajectory === 'Arch' ? 'arching shell' : null,
       w.aoe ? `AoE ${w.aoe} m` : null,
@@ -41,7 +41,7 @@ function weaponTable(weapons: WeaponDef[]): string {
     ].filter(Boolean).join(', ') || '—';
     return `| **${cell(w.name)}** | ${w.damageType} | ${dmg} | ${w.damageType === 'Physical' ? `${w.fireRate}/s` : 'beam'} | ${burst} | ${w.damageType === 'Energy' ? 'instant' : num(w.projectileSpeed, ' m/s')} | ${num(w.turnSpeed, ' °/s')} | ${num(w.distance, ' m')} | ${special} |`;
   });
-  return ['| Weapon | Type | Damage | Rate | Burst / cooldown | Shot speed | Turn speed | Range | Special |',
+  return ['| Weapon | Type | Damage | Rate | Burst / recharge | Shot speed | Turn speed | Range | Special |',
     '| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |', ...rows].join('\n');
 }
 
@@ -114,7 +114,7 @@ Design goals the numbers are tuned to:
 - **Full stop**: **F**. **Recenter camera**: **R**. **Pan**: right-mouse drag. **Zoom**: mouse wheel or the zoom buttons. **Follow** keeps the camera on the ship.
 - **Overlays**: world tiles, sub-grid, range rings, UE (cm) readouts, Islands (3D view, visual only).
 - **Spawning**: pick a creature to replace the current one, or "+" to add another. Each live creature has a strip with its state, target and an **aggression slider**.
-- **Deck HUD**: hull, tilt, crew count and stance, accumulator (power), the weapon mounts, and **deck loadout presets** (e.g. STANDARD, FLAK-WALL, POINT-DEFENSE).
+- **Deck HUD**: hull, tilt, crew count and status, accumulator (power), the weapon mounts, and **deck loadout presets** (e.g. STANDARD, FLAK-WALL, POINT-DEFENSE).
 
 ## 3. World scale & measurements
 
@@ -168,7 +168,8 @@ ${weaponTable(weapons)}
 - Weapon values above come from the saved presets; open **Tuning → Weapons** for the live numbers.
 
 ## 8. Crew & buildings
-- **Crew**: 50 crewmembers, 20 HP each, on the flight deck. Stances: **Neutral** (work and wander; scatter when hit), **Hide** (shelter in housing; can still be hurt; thrown out if the housing collapses), **Attack** (shoot rifles at flying and boarding threats).
+- **Crew**: 50 crewmembers, 20 HP each, on the flight deck. No stance buttons: when no creature is hunting the ship, crew wander the deck. In combat, crew you **engage** (each spends one Personal Defence Kit charge from their workplace or housing, good for one fight) shoot rifles at creatures near the deck; other crew with housing hide there (they take a quarter of the damage the building takes, and are thrown out if it collapses); crew without housing run around the deck, away from creatures.
+- **Storm** (main menu **Start Storm**): every crew member with housing shelters there, even armed crew in combat; they come back out when the storm ends.
 - **Creature attacks on crew**: squads and strikes on crew, plus deck attacks every few seconds per creature (set per creature: "Deck crew attack every").
 - **Buildings**: 8 slots on the flight deck — housing, jobs (workshops, factories, plants, labs), services (mess, medical, training, social) and energy (generators, reactors). 100–240 HP each; destroyed buildings stop working.
 

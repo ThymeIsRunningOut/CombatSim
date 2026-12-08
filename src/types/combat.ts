@@ -1,3 +1,5 @@
+import type { CrewSpecies, CrewSpecialization } from '../data/crewTraits';
+import type { UtilityItem } from '../data/utilities';
 export type DamageType = 'Physical' | 'Energy' | 'Chemical';
 export type TrajectoryType = 'Line' | 'Arch';
 export type AmmoType = 'Kinetic Shells' | 'Energy Cells' | 'Biochem Fuel';
@@ -9,9 +11,8 @@ export interface WeaponDef {
   // Combat Stats
   dpp: number;             // Damage per Projectile (Physical)
   dps: number;             // Damage per Second (Energy beam / Chemical cone)
-  fireRate: number;        // Shots per second during a burst (Physical)
-  fireDuration: number;    // Seconds a burst lasts before cooldown
-  cooldownDuration: number;// Seconds of cooldown between bursts
+  fireRate: number;        // Shots per second during a burst (Physical); the gap between shots is 1 / fireRate
+  fireDuration: number;    // Seconds a burst lasts; then the mount recharges (reloadTime). Running out of charges ends it early
   projectileSpeed: number; // m/s (Energy beams are instant)
   trajectory: TrajectoryType;
   aoe: number;             // Area of Effect radius (m); Chemical: lingering cloud radius
@@ -22,20 +23,18 @@ export interface WeaponDef {
   // UE turret geometry (metric)
   coneRadius: number;      // Cone radius (m) at 1 m from the muzzle -> traverse half-angle = atan(coneRadius). 0 = fixed forward
   shootingArea: number;    // Barrel / muzzle radius (m): cone width at the muzzle, beam width, spray start width
-  distance: number;        // Max projectile / beam / spray travel (m); 0 = infinite
-  detectionRange: number;  // Engagement range (m): targets beyond it are ignored
+  distance: number;        // Range (m): engagement range and max projectile / beam / spray travel; 0 = infinite (Detection Range merged into it, Dec 2026)
   spreadDeg?: number;      // Uniform aim spread, ± degrees (Physical)
   turnSpeed?: number;      // Turret traverse speed inside the cone (deg/s, default 120)
   duration: number;        // Chemical: lingering cloud duration (s)
   pushback: number;        // Physics impulse applied on hit
-  cooldown: number;        // Interval between individual projectile shots (1 / fireRate) or base delay
   // Resource Management
   ammoType: AmmoType;
-  ammoCapacity: number;    // Magazine size: shots (Physical), seconds of fire (Energy), bursts (Chemical)
+  ammoCapacity: number;    // Charges per load: shots (Physical), seconds of fire (Energy), bursts (Chemical); 1 shot = 1 charge
   packName?: string;       // Display name of charges pack (e.g. "Explosive Charges (30 charges)")
   chargesPerPack?: number; // Number of charges replenished per pack
   ammoPerShot: number;     // Consumption per projectile (Physical) or per burst (Chemical); Energy spends 1 per second of fire
-  reloadTime: number;      // Seconds to replenish ammo magazine
+  reloadTime: number;      // Recharge (s) after every burst, or when charges run out; refills to ammoCapacity
   powerDraw: number;       // kW drawn from Behemoth grid while operational/charging
   color: string;           // Visual beam/projectile color
 }
@@ -89,8 +88,11 @@ export interface BuildingDef {
 
 export interface BuildingSlot {
   id: string;
-  slotIndex: number;
-  row: 'misc_a' | 'misc_b';
+  // Deck build grid (Dec 2026, engine/deckGrid.ts): footprint anchor cell and quarter-turn rotation
+  gridX: number;
+  gridY: number;
+  rotation: number;
+  utilities: Array<UtilityItem | null>; // housing / workplace utility slots (Personal Defence Kit)
   building: BuildingDef | null;
   health: number;
   maxHealth: number;
@@ -218,8 +220,6 @@ export interface WeaponSlot {
   isFiring: boolean;
   burstRemaining: number;
   // Fire duration & Cooldown duration state
-  isCoolingDown: boolean;
-  cooldownDurationRemaining: number; // Timer for weapon cooling down
   currentFireDuration: number;       // How long currently fired in active burst
   isStunned: boolean;
   stunTimer: number;
@@ -251,7 +251,8 @@ export interface BehemothState {
   crew: number;              // Current living crew
   maxCrew: number;           // Starting crew quantity
   crewMemberHp: number;      // Amount of health per crew member (default: 20 HP)
-  crewStance: CrewStance;
+  inCombat?: boolean;        // a creature hostile to the ship is hunting it (crew run / hide / fight)
+  stormActive?: boolean;     // Start Storm (main menu): a dangerous event; housed crew shelter in their housing, armed or not
   crewConfig: CrewSimulationConfig;
   // Navigation & Movement state
   heading: number;           // Degrees (0 = East / +X bow facing, 90 = South, etc.)
@@ -276,9 +277,10 @@ export interface CrewSimulationConfig {
   hurtHiddenChance: number; // 0 to 1 (e.g. 0.30 = 30%)
   damageFrequency: number;  // attacks per second (e.g. 1.0)
   damageAmount: number;     // damage per strike on crew (e.g. 20)
-  pdwDamage: number;        // crew PDW damage per shot (default: 2)
-  pdwRange: number;         // crew PDW range in m (default: 125)
+  pdwDamage: number;        // crew PDW damage per shot (preset: 5)
+  pdwRange: number;         // crew PDW range in m (preset: 192.3)
   pdwFireRate: number;      // crew PDW shots per second (default: 1.5)
+  speciesMix?: Partial<Record<CrewSpecies, number>>; // relative species weights for generated crew (default: all human)
 }
 
 export type CrewMemberStatus = 'idle' | 'wandering' | 'fleeing' | 'seeking_shelter' | 'hidden' | 'attacking' | 'snatched';
@@ -301,6 +303,12 @@ export interface CrewMemberAgent {
   attackCooldown: number;
   targetCreatureId: string | null;
   wanderTimer: number;
+  // Roster (Dec 2026): identity and the per-member combat toggle
+  name: string;
+  species: CrewSpecies;
+  specialization: CrewSpecialization | null;
+  engaged: boolean;          // armed with a Personal Defence Kit charge: fights creatures until the combat ends
+  morale: number;            // 0–100 (display only for now)
 }
 
 export interface CrewPdwShot {
@@ -312,6 +320,9 @@ export interface CrewPdwShot {
   color: string;
   lifetime: number;
   maxLifetime: number;
+  sourceLocalX?: number; // shooter's deck-local position (the 3D view draws crew in the ship frame)
+  sourceLocalY?: number;
+  targetCreatureId?: string; // for the target's height in 3D
 }
 
 export interface CreatureRuntimeInstance {

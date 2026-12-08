@@ -9,7 +9,7 @@ import { random } from './rng';
 import { distance, angleBetween } from './math';
 import { creatureAccelToPxPerSec2, knotsSpeedToPxPerSec, normalizeSpeedToKnots, getCreatureBaselineSpeedKnots, metersToPx, LEGACY_PX_SPEED_RESCALE, CROWD_DISPERSION_DEFAULT_M } from './measurements';
 import { CREATURE_AGGRESSION_THRESHOLDS } from './relations';
-import { isPointOverDeck, worldToDeckLocal, deckLocalToWorld } from './navigation';
+import { isPointOverDeck, worldToDeckLocal, deckLocalToWorld, getBuildingSlotWorldPosition } from './navigation';
 
 /**
  * Motion rate scale. Steering/turn/blend/drag rates below were authored for the 4.29 px/s-per-knot scale
@@ -1376,10 +1376,9 @@ export function tickCreatureBehavior(
           let targetX = behemothCenter.x;
           let targetY = behemothCenter.y;
           if (slot) {
-            const rowOffset = slot.row === 'misc_a' ? -22 : 22;
-            const colOffset = (slot.slotIndex - 1.5) * 35;
-            targetX = behemothCenter.x + colOffset;
-            targetY = behemothCenter.y + rowOffset;
+            const p = getBuildingSlotWorldPosition(slot, behemothCenter, behemothCenter.heading || 0);
+            targetX = p.x;
+            targetY = p.y;
           }
 
           for (const eIdx of grp.entityIndices) {
@@ -1470,11 +1469,10 @@ export function tickCreatureBehavior(
           let targetX = behemothCenter.x;
           let targetY = behemothCenter.y;
           if (slot) {
-            const hRad = ((behemothCenter.heading || 0) * Math.PI) / 180;
-            const rowOffset = slot.row === 'misc_a' ? -12 : 12;
-            const colOffset = -behemothCenter.width / 2 + 46 + slot.slotIndex * 52;
-            targetX = behemothCenter.x + colOffset * Math.cos(hRad) - rowOffset * Math.sin(hRad);
-            targetY = behemothCenter.y + colOffset * Math.sin(hRad) + rowOffset * Math.cos(hRad);
+            // Where the building actually stands on the deck grid
+            const p = getBuildingSlotWorldPosition(slot, behemothCenter, behemothCenter.heading || 0);
+            targetX = p.x;
+            targetY = p.y;
           }
 
           for (const eIdx of grp.entityIndices) {
@@ -1781,11 +1779,10 @@ export function tickCreatureBehavior(
             let targetX = behemothCenter.x;
             let targetY = behemothCenter.y;
             if (slot) {
-              const hRad = ((behemothCenter.heading || 0) * Math.PI) / 180;
-              const rowOffset = slot.row === 'misc_a' ? -12 : 12;
-              const colOffset = -behemothCenter.width / 2 + 46 + slot.slotIndex * 52;
-              targetX = behemothCenter.x + colOffset * Math.cos(hRad) - rowOffset * Math.sin(hRad);
-              targetY = behemothCenter.y + colOffset * Math.sin(hRad) + rowOffset * Math.cos(hRad);
+              // Where the building actually stands on the deck grid
+              const p = getBuildingSlotWorldPosition(slot, behemothCenter, behemothCenter.heading || 0);
+              targetX = p.x;
+              targetY = p.y;
             }
 
             for (const eIdx of grp.entityIndices) {

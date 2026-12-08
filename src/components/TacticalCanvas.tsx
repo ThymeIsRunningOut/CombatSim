@@ -5,7 +5,9 @@ import { CreatureRuntimeInstance, WeaponSlot, CreatureDef, WeaponDef, BuildingDe
 import { Target, Radio, Crosshair, RotateCcw, Timer, Gauge, Users, Shield, Swords, Heart, Box, Grid, Compass, Navigation, ChevronDown, ChevronUp } from 'lucide-react';
 import { calculateAnalyticalTTK } from '../engine/analytics';
 import { Tactical3DView } from './three/Tactical3DView';
+import { GamePortrait, creaturePortrait, creaturePortraitFraming } from './ui/Game';
 import { getBuildingSlotPosition } from '../engine/crew';
+import { deckGridGeometry, DECK_HOLE } from '../engine/deckGrid';
 import { worldToDeckLocal, deckLocalToWorld, ARRIVAL_THRESHOLD_RADIUS, weaponSlotLocalPose, getWeaponSlotWorldPosition } from '../engine/navigation';
 import {
   CANVAS_TILE_SIZE_PX, KM_PER_TILE,
@@ -36,7 +38,7 @@ interface TacticalCanvasProps {
   onSpawnCreature?: (creatureId: string, addAlongside?: boolean) => void;
   onSetCreatureAggression?: (creatureInstanceId: string, value: number) => void;
   onToggleCreatureFlying?: (creatureId: string) => void;
-  onSetCrewStance?: (stance: CrewStance) => void;
+  onOpenCrewManagement?: () => void;
   fleetSpecies?: FleetSpeciesDef[];
   fleetFactions?: FleetFactionDef[];
   onSpawnFleet?: (speciesId: string, factionId?: string, addAlongside?: boolean) => void;
@@ -56,13 +58,14 @@ export const TacticalCanvas: React.FC<TacticalCanvasProps> = ({
   onSpawnCreature,
   onSetCreatureAggression,
   onToggleCreatureFlying,
-  onSetCrewStance,
   fleetSpecies,
   fleetFactions,
   onSpawnFleet,
   onSetFleetAggression,
+  onOpenCrewManagement,
 }) => {
   const [fleetFactionChoice, setFleetFactionChoice] = useState<Record<string, string>>({});
+  const [, setDespawnTick] = useState(0); // re-render after Despawn All while paused
   // Fold the enemy spawner bars (spawned enemies stay in the battle); remembered per browser
   const [enemyBarsFolded, setEnemyBarsFolded] = useState<boolean>(() => {
     try { return localStorage.getItem('combatsim_enemy_bars_folded') === '1'; } catch { return false; }
@@ -1690,7 +1693,26 @@ export const TacticalCanvas: React.FC<TacticalCanvasProps> = ({
         }
       }
 
-      // Render 2 Rows of Non-Combat Buildings on Deck (between weapon mounts)
+      // Deck elevator: the hole in the middle of the build grid (no buildings, no walking)
+      {
+        const g = deckGridGeometry(vW, vH);
+        const hx = g.x0 + DECK_HOLE.c0 * g.cw, hy = g.y0 + DECK_HOLE.r0 * g.ch;
+        const hw = (DECK_HOLE.c1 - DECK_HOLE.c0 + 1) * g.cw, hh = (DECK_HOLE.r1 - DECK_HOLE.r0 + 1) * g.ch;
+        ctx.save();
+        ctx.fillStyle = 'rgba(7, 11, 26, 0.9)';
+        ctx.fillRect(hx, hy, hw, hh);
+        ctx.strokeStyle = 'rgba(196, 219, 230, 0.7)';
+        ctx.lineWidth = 0.8;
+        ctx.strokeRect(hx, hy, hw, hh);
+        ctx.strokeStyle = 'rgba(199, 58, 90, 0.9)';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.arc(hx + hw / 2, hy + hh / 2, Math.min(hw, hh) * 0.3, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Deck buildings on the build grid
       for (const slot of engine.behemoth.buildingSlots) {
         const bPos = getBuildingSlotPosition(slot, { x: 0, y: 0, width: vW, height: vH });
         const b = slot.building;
@@ -1699,90 +1721,75 @@ export const TacticalCanvas: React.FC<TacticalCanvasProps> = ({
         const isSelected = selectedSlotId === slot.id;
 
         ctx.save();
-        const padX = bPos.x - bPos.width / 2;
-        const padY = bPos.y - bPos.height / 2;
-
-        // Base foundation pad
         const isHitFlashing = (slot.hitFlashTimer || 0) > 0;
-        ctx.fillStyle = isHitFlashing
-          ? 'rgba(220, 38, 38, 0.95)'
-          : isDestroyed
-          ? 'rgba(69, 10, 10, 0.9)'
-          : isStunned
-          ? 'rgba(120, 53, 15, 0.9)'
-          : b
-          ? 'rgba(15, 23, 42, 0.95)'
-          : 'rgba(15, 23, 42, 0.55)';
-        ctx.fillRect(padX, padY, bPos.width, bPos.height);
-
-        // Border color based on category / role
         const catColor = b
-          ? b.category === 'housing'
-            ? '#10b981'
-            : b.category === 'energy'
-            ? '#f59e0b'
-            : b.category === 'job'
-            ? '#38bdf8'
-            : '#ec4899'
+          ? b.category === 'housing' ? '#2FC372' : b.category === 'energy' ? '#D6A019' : b.category === 'job' ? '#27C3D4' : '#B877FF'
           : '#334155';
-        ctx.strokeStyle = isHitFlashing ? '#ef4444' : isDestroyed ? '#ef4444' : isStunned ? '#f59e0b' : catColor;
-        ctx.lineWidth = isHitFlashing ? 2.5 : 1;
-        if (isHitFlashing) {
-          ctx.shadowColor = '#ef4444';
-          ctx.shadowBlur = 12;
+        const fill = isHitFlashing ? 'rgba(199, 58, 90, 0.95)' : isDestroyed ? 'rgba(62, 14, 26, 0.9)' : isStunned ? 'rgba(92, 68, 11, 0.9)' : 'rgba(13, 22, 36, 0.95)';
+        // Footprint cells (deck build grid)
+        for (const c of bPos.cells) {
+          ctx.fillStyle = fill;
+          ctx.fillRect(c.x, c.y, c.w, c.h);
+          if (b && !isDestroyed) {
+            ctx.fillStyle = isStunned ? 'rgba(214, 160, 25, 0.15)' : 'rgba(15, 175, 193, 0.10)';
+            ctx.fillRect(c.x + 0.6, c.y + 0.6, c.w - 1.2, c.h - 1.2);
+          }
         }
-        ctx.strokeRect(padX, padY, bPos.width, bPos.height);
+        // Outline only on the footprint's outer edges
+        const own = new Set(bPos.cells.map((c) => `${Math.round(c.x * 100)},${Math.round(c.y * 100)}`));
+        const has = (x: number, y: number) => own.has(`${Math.round(x * 100)},${Math.round(y * 100)}`);
+        ctx.strokeStyle = isHitFlashing || isDestroyed ? '#E25A73' : isStunned ? '#D6A019' : catColor;
+        ctx.lineWidth = isHitFlashing ? 1.6 : 0.8;
+        if (isHitFlashing) { ctx.shadowColor = '#E25A73'; ctx.shadowBlur = 10; }
+        ctx.beginPath();
+        for (const c of bPos.cells) {
+          if (!has(c.x, c.y - c.h)) { ctx.moveTo(c.x, c.y); ctx.lineTo(c.x + c.w, c.y); }
+          if (!has(c.x, c.y + c.h)) { ctx.moveTo(c.x, c.y + c.h); ctx.lineTo(c.x + c.w, c.y + c.h); }
+          if (!has(c.x - c.w, c.y)) { ctx.moveTo(c.x, c.y); ctx.lineTo(c.x, c.y + c.h); }
+          if (!has(c.x + c.w, c.y)) { ctx.moveTo(c.x + c.w, c.y); ctx.lineTo(c.x + c.w, c.y + c.h); }
+        }
+        ctx.stroke();
         ctx.shadowBlur = 0;
 
-        // Interior roof & building structure detailing
-        if (b && !isDestroyed) {
-          ctx.fillStyle = isStunned ? 'rgba(245, 158, 11, 0.12)' : 'rgba(56, 189, 248, 0.08)';
-          ctx.fillRect(padX + 2, padY + 2, bPos.width - 4, bPos.height - 4);
-
-          // Roof decorative line
-          ctx.fillStyle = catColor;
-          ctx.fillRect(padX + 2, padY + 2, bPos.width - 4, 1.5);
-
-          // Health mini-bar along bottom edge
+        // Health mini-bar under the footprint
+        if (b && !isDestroyed && bPos.cells.length) {
           const hpRatio = Math.max(0, Math.min(1, slot.health / slot.maxHealth));
-          ctx.fillStyle = hpRatio > 0.5 ? '#10b981' : hpRatio > 0.25 ? '#f59e0b' : '#ef4444';
-          ctx.fillRect(
-            padX + 2,
-            padY + bPos.height - 3,
-            (bPos.width - 4) * hpRatio,
-            1.5
-          );
+          const left = bPos.x - bPos.width / 2;
+          const bottom = bPos.y + bPos.height / 2;
+          ctx.fillStyle = 'rgba(59, 81, 102, 0.8)';
+          ctx.fillRect(left, bottom + 0.6, bPos.width, 1);
+          ctx.fillStyle = hpRatio > 0.5 ? '#2FC372' : hpRatio > 0.25 ? '#D6A019' : '#E25A73';
+          ctx.fillRect(left, bottom + 0.6, bPos.width * hpRatio, 1);
         }
 
-        // Building short name label - formatted cleanly to fit slot
-        ctx.font = 'bold 7px monospace';
-        ctx.fillStyle = isDestroyed ? '#ef4444' : isStunned ? '#f59e0b' : '#cbd5e1';
+        // Short label
+        ctx.font = 'bold 3.6px monospace';
+        ctx.fillStyle = isDestroyed ? '#E25A73' : isStunned ? '#D6A019' : '#C4DBE6';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        const label = b
-          ? b.name.length > 6 ? b.name.slice(0, 6).toUpperCase() : b.name.toUpperCase()
-          : `SLOT ${slot.slotIndex + 1}`;
-        ctx.fillText(label, bPos.x, bPos.y - (b ? 0.5 : 0));
+        if (b) ctx.fillText(b.name.length > 8 ? b.name.slice(0, 8).toUpperCase() : b.name.toUpperCase(), bPos.x, bPos.y);
 
-        // Crew occupancy indicator
-        const shelteredHere = engine.crewAgents.filter(
-          (a) => a.status === 'hidden' && a.hiddenInSlotId === slot.id
-        ).length;
-        const totalHere = slot.assignedCrew + shelteredHere;
-        if (totalHere > 0) {
-          ctx.fillStyle = shelteredHere > 0 ? '#10b981' : '#38bdf8';
+        // Crew sheltering inside / kits on board
+        const shelteredHere = engine.crewAgents.filter((a) => a.status === 'hidden' && a.hiddenInSlotId === slot.id).length;
+        if (shelteredHere > 0) {
+          ctx.fillStyle = '#2FC372';
+          ctx.font = 'bold 3.4px monospace';
+          ctx.fillText(`${shelteredHere}`, bPos.x + bPos.width / 2 - 2, bPos.y - bPos.height / 2 + 2.4);
+        }
+        if (slot.utilities.some((u) => u)) {
+          ctx.fillStyle = '#E25A73';
           ctx.beginPath();
-          ctx.arc(padX + bPos.width - 4, padY + 4, 2, 0, Math.PI * 2);
+          ctx.arc(bPos.x - bPos.width / 2 + 2, bPos.y - bPos.height / 2 + 2, 1, 0, Math.PI * 2);
           ctx.fill();
         }
 
-        // Selection highlight ring when clicked or selected in HUD
+        // Selection highlight
         if (isSelected) {
-          ctx.strokeStyle = '#22d3ee';
-          ctx.lineWidth = 2;
-          ctx.shadowColor = '#22d3ee';
+          ctx.strokeStyle = '#27C3D4';
+          ctx.lineWidth = 1.2;
+          ctx.shadowColor = '#27C3D4';
           ctx.shadowBlur = 8;
-          ctx.strokeRect(padX - 2, padY - 2, bPos.width + 4, bPos.height + 4);
+          ctx.strokeRect(bPos.x - bPos.width / 2 - 1.5, bPos.y - bPos.height / 2 - 1.5, bPos.width + 3, bPos.height + 3);
         }
 
         ctx.restore();
@@ -1841,19 +1848,45 @@ export const TacticalCanvas: React.FC<TacticalCanvasProps> = ({
 
       // Render Crew PDW Shots / Tracers
       for (const shot of engine.pdwShots) {
+        // A bright round travels from the shooter to the aim point over the shot's lifetime, over a fading trace line
+        const life = Math.max(0, Math.min(1, shot.lifetime / Math.max(1e-6, shot.maxLifetime))); // 1 = just fired
+        const p = 1 - life; // travel progress
+        const dx = shot.targetX - shot.sourceX, dy = shot.targetY - shot.sourceY;
+        const col = shot.color || '#7dd3fc';
         ctx.save();
-        ctx.strokeStyle = shot.color || '#38bdf8';
-        ctx.lineWidth = 1;
+        ctx.lineCap = 'round';
+        ctx.globalAlpha = 0.35 * life;
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 0.8;
         ctx.beginPath();
         ctx.moveTo(shot.sourceX, shot.sourceY);
         ctx.lineTo(shot.targetX, shot.targetY);
         ctx.stroke();
-
-        // Small muzzle spark
-        ctx.fillStyle = '#fde047';
+        // Round (head of the tracer)
+        const h0 = Math.max(0, p - 0.3), h1 = Math.min(1, p + 0.05);
+        ctx.globalAlpha = 1;
+        ctx.shadowColor = col;
+        ctx.shadowBlur = 6;
+        ctx.strokeStyle = '#e0f7ff';
+        ctx.lineWidth = 1.8;
         ctx.beginPath();
-        ctx.arc(shot.sourceX, shot.sourceY, 1.5, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.moveTo(shot.sourceX + dx * h0, shot.sourceY + dy * h0);
+        ctx.lineTo(shot.sourceX + dx * h1, shot.sourceY + dy * h1);
+        ctx.stroke();
+        // Muzzle flash right after firing, impact spark at the end
+        if (life > 0.7) {
+          ctx.fillStyle = '#fde047';
+          ctx.beginPath();
+          ctx.arc(shot.sourceX, shot.sourceY, 2.2 * life, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        if (p > 0.75) {
+          ctx.fillStyle = '#ffffff';
+          ctx.globalAlpha = (p - 0.75) * 4;
+          ctx.beginPath();
+          ctx.arc(shot.targetX, shot.targetY, 2.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
         ctx.restore();
       }
 
@@ -2034,14 +2067,7 @@ export const TacticalCanvas: React.FC<TacticalCanvasProps> = ({
     // 2. Check click on non-combat building slots on deck
     for (const slot of engine.behemoth.buildingSlots) {
       const bPos = getBuildingSlotPosition(slot, { x: 0, y: 0, width: vW, height: vH });
-      const halfW = bPos.width / 2 + 4;
-      const halfH = bPos.height / 2 + 4;
-      if (
-        local.x >= bPos.x - halfW &&
-        local.x <= bPos.x + halfW &&
-        local.y >= bPos.y - halfH &&
-        local.y <= bPos.y + halfH
-      ) {
+      if (bPos.cells.some((c) => local.x >= c.x - 1.5 && local.x <= c.x + c.w + 1.5 && local.y >= c.y - 1.5 && local.y <= c.y + c.h + 1.5)) {
         if (onSelectSlotId) onSelectSlotId(slot.id);
         if (onSelectSlot) onSelectSlot({ id: slot.id } as any);
         return;
@@ -2133,7 +2159,7 @@ export const TacticalCanvas: React.FC<TacticalCanvasProps> = ({
   const avgCrewHpPercent = Math.max(0, Math.min(100, (avgCrewHp / maxCrewMemberHp) * 100));
 
   return (
-    <div className="relative w-full h-full flex items-center justify-center bg-[#030712] overflow-hidden">
+    <div className="relative w-full h-full flex items-center justify-center bg-slate-950 overflow-hidden">
       {/* Top Controls Stack: Tiles & Measurements (Above), Attacking Threat Creature Selection (Below) */}
       <div className="absolute top-2 left-1/2 -translate-x-1/2 z-20 pointer-events-none flex flex-col items-center gap-1.5 max-w-[calc(100vw-32px)]">
         {/* Row 1: World Tiles Toolbar + In-Game Measurements Bar side-by-side */}
@@ -2336,7 +2362,9 @@ export const TacticalCanvas: React.FC<TacticalCanvasProps> = ({
                 : '—';
               return (
                 <div key={cr.id} className="flex items-center gap-1.5 bg-slate-900 border border-slate-800 rounded-lg px-2 py-0.5 text-[10px] font-mono">
-                  <span className="w-2 h-2 rounded-full" style={{ backgroundColor: cr.color }} />
+                  {creaturePortrait(cr.defId)
+                    ? <GamePortrait src={creaturePortrait(cr.defId)!} alt={cr.name} size={18} hostile contain imgStyle={creaturePortraitFraming(cr.defId)} />
+                    : <span className="w-2 h-2 rounded-full" style={{ backgroundColor: cr.color }} />}
                   <span className="text-slate-200 font-bold">{cr.name}</span>
                   <span className={`${stColor} font-bold uppercase`}>{st}</span>
                   <span className="text-slate-500">→ {tgt}</span>
@@ -2357,16 +2385,27 @@ export const TacticalCanvas: React.FC<TacticalCanvasProps> = ({
           </div>
         )}
 
-        {/* Fold toggle for the enemy spawner bars */}
+        {/* Fold toggle for the enemy spawner bars + Despawn All */}
         {((fleetSpecies && fleetSpecies.length > 0 && onSpawnFleet) || (creatures && creatures.length > 0 && onSpawnCreature)) && (
-          <button
-            type="button"
-            onClick={toggleEnemyBars}
-            className="pointer-events-auto self-center px-3 py-0.5 rounded-full bg-slate-950/90 border border-slate-800/80 text-[10px] font-mono font-bold text-slate-400 hover:text-slate-200 hover:bg-slate-900"
-            title={enemyBarsFolded ? 'Show the creature and fleet spawn bars' : 'Hide the spawn bars (enemies already in battle stay)'}
-          >
-            {enemyBarsFolded ? '▸ SPAWN ENEMIES' : '▾ HIDE SPAWN BARS'}
-          </button>
+          <div className="pointer-events-auto self-center flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={toggleEnemyBars}
+              className="g-btn g-btn-muted px-3 py-0.5 text-[10px] [--g-chamfer:4px]"
+              title={enemyBarsFolded ? 'Show the creature and fleet spawn bars' : 'Hide the spawn bars (enemies already in battle stay)'}
+            >
+              {enemyBarsFolded ? '▸ SPAWN ENEMIES' : '▾ HIDE SPAWN BARS'}
+            </button>
+            <button
+              type="button"
+              onClick={() => { engine.despawnEnemies(); setDespawnTick((n) => n + 1); }}
+              disabled={engine.creatures.length === 0 && engine.fleets.fleets.length === 0}
+              className="g-btn g-btn-crimson px-3 py-0.5 text-[10px] [--g-chamfer:4px] disabled:opacity-40"
+              title="Instantly remove every fleet and every creature hostile to the ship"
+            >
+              DESPAWN ALL
+            </button>
+          </div>
         )}
 
         {/* Fleet spawner: species + faction */}
@@ -2466,7 +2505,9 @@ export const TacticalCanvas: React.FC<TacticalCanvasProps> = ({
                       }`}
                       title={`Spawn single ${c.name} to attack the Behemoth`}
                     >
-                      <span className="w-2 h-2 rounded-full" style={{ backgroundColor: c.iconColor }} />
+                      {creaturePortrait(c.id)
+                        ? <GamePortrait src={creaturePortrait(c.id)!} alt={c.name} size={20} hostile contain imgStyle={creaturePortraitFraming(c.id)} />
+                        : <span className="w-2 h-2 rounded-full" style={{ backgroundColor: c.iconColor }} />}
                       <span>{c.name}</span>
                     </button>
                     <button
@@ -2509,20 +2550,37 @@ export const TacticalCanvas: React.FC<TacticalCanvasProps> = ({
 
       {/* 2. LEFT COLUMN: Crew Actions, Amount, and Average Health */}
       <div className="absolute top-14 left-4 z-20 pointer-events-auto flex flex-col gap-2.5 w-56 sm:w-60 md:w-64 max-h-[calc(100%-75px)] overflow-y-auto scrollbar-thin scrollbar-thumb-slate-700 bg-slate-950/90 border border-slate-800/80 backdrop-blur-md p-3 rounded-xl shadow-2xl">
-        <div className="flex items-center justify-between border-b border-slate-800/80 pb-1.5">
-          <span className="text-[10px] font-mono font-bold text-slate-300 uppercase tracking-wider flex items-center gap-1.5">
+        <div className="g-strip -mx-3 -mt-3 px-3 py-1.5 flex items-center justify-between border-b border-slate-800">
+          <span className="text-[11px] font-semibold text-cyan-400 uppercase tracking-wider flex items-center gap-1.5">
             <Users className="w-3.5 h-3.5 text-cyan-400" />
-            {crewPanelFolded ? 'BEHEMOTH' : 'CREW ACTIONS'}
+            {crewPanelFolded ? 'BEHEMOTH' : 'CREW'}
           </span>
-          <span className={`ml-auto text-[10px] font-mono font-bold px-1.5 py-0.2 rounded uppercase border ${
-            engine.behemoth.crewStance === 'neutral'
-              ? 'text-sky-400 bg-sky-950/60 border-sky-800/50'
-              : engine.behemoth.crewStance === 'hide'
-              ? 'text-emerald-400 bg-emerald-950/60 border-emerald-800/50'
-              : 'text-amber-400 bg-amber-950/60 border-amber-800/50'
-          }`}>
-            {engine.behemoth.crewStance}
+          <span
+            className={`ml-auto text-[10px] font-mono font-bold px-1.5 py-0.2 uppercase border ${
+              engine.behemoth.inCombat ? 'text-rose-300 bg-rose-950/80 border-rose-500/40' : 'text-cyan-300 bg-cyan-950/80 border-cyan-500/40'
+            }`}
+            title="Combat = a creature hostile to the ship is hunting it. Crew then hide in their housing, run around the deck, or fight if armed and engaged."
+          >
+            {engine.behemoth.inCombat ? 'Combat' : 'Calm'}
           </span>
+          {engine.behemoth.stormActive && (
+            <span
+              className="ml-1 text-[10px] font-mono font-bold px-1.5 py-0.2 uppercase border text-violet-300 bg-violet-950/80 border-violet-500/40"
+              title="Storm: every crew member with housing shelters there, even armed crew in combat."
+            >
+              Storm
+            </span>
+          )}
+          {onOpenCrewManagement && (
+            <button
+              type="button"
+              onClick={onOpenCrewManagement}
+              className="g-btn px-1.5 py-0.5 text-[10px] ml-1 shrink-0 [--g-chamfer:4px]"
+              title="Open Crew Management (housing, workplaces, health, Engage in Combat)"
+            >
+              Manage
+            </button>
+          )}
           <button
             type="button"
             onClick={toggleCrewPanel}
@@ -2534,59 +2592,27 @@ export const TacticalCanvas: React.FC<TacticalCanvasProps> = ({
         </div>
 
         {!crewPanelFolded && (<>
-        {/* Crew Stance Action Buttons (Column) */}
-        <div className="flex flex-col gap-1.5 font-mono text-xs">
-          <button
-            type="button"
-            onClick={() => (onSetCrewStance ? onSetCrewStance('neutral') : engine.setCrewStance('neutral'))}
-            className={`px-2.5 py-1.5 rounded-lg font-bold flex items-center justify-between transition-all ${
-              engine.behemoth.crewStance === 'neutral'
-                ? 'bg-sky-500 text-slate-950 shadow-md shadow-sky-500/30'
-                : 'bg-slate-900/80 hover:bg-slate-800 text-slate-300 border border-slate-800/80'
-            }`}
-            title="Neutral: Crew wander deck normally and scatter/run away when attacked"
-          >
-            <span className="flex items-center gap-1.5">
-              <span>🏃</span>
-              <span>NEUTRAL</span>
-            </span>
-            <span className="text-[10px] opacity-75">Scatter</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => (onSetCrewStance ? onSetCrewStance('hide') : engine.setCrewStance('hide'))}
-            className={`px-2.5 py-1.5 rounded-lg font-bold flex items-center justify-between transition-all ${
-              engine.behemoth.crewStance === 'hide'
-                ? 'bg-emerald-500 text-slate-950 shadow-md shadow-emerald-500/30'
-                : 'bg-slate-900/80 hover:bg-slate-800 text-slate-300 border border-slate-800/80'
-            }`}
-            title="Hide: Crew seek housing quarters and shelter inside (capped by building capacity)"
-          >
-            <span className="flex items-center gap-1.5">
-              <span>🛡️</span>
-              <span>HIDE</span>
-            </span>
-            <span className="text-[10px] opacity-75">Shelter</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => (onSetCrewStance ? onSetCrewStance('attack') : engine.setCrewStance('attack'))}
-            className={`px-2.5 py-1.5 rounded-lg font-bold flex items-center justify-between transition-all ${
-              engine.behemoth.crewStance === 'attack'
-                ? 'bg-amber-500 text-slate-950 shadow-md shadow-amber-500/30'
-                : 'bg-slate-900/80 hover:bg-slate-800 text-slate-300 border border-slate-800/80'
-            }`}
-            title="Attack: Crew draw Personal Defense Weapons (PDWs) and engage creatures targeting crew/buildings"
-          >
-            <span className="flex items-center gap-1.5">
-              <span>⚔️</span>
-              <span>ATTACK</span>
-            </span>
-            <span className="text-[10px] opacity-75">PDW Auto</span>
-          </button>
-        </div>
+        {/* Crew behaviour (Dec 2026): no stance buttons. Calm: wander. Combat: housed crew hide, unhoused run,
+            crew armed with a Personal Defence Kit charge and engaged (Crew Management) fight. */}
+        {(() => {
+          const ag = engine.crewAgents;
+          const armed = ag.filter((a) => a.engaged).length;
+          const hiding = ag.filter((a) => a.status === 'hidden' || a.status === 'seeking_shelter').length;
+          const running = ag.filter((a) => a.status === 'fleeing').length;
+          return (
+            <div className="grid grid-cols-3 gap-1 font-mono text-[10px] text-center">
+              <div className="bg-slate-900/60 border border-slate-800 py-1" title="Armed with a kit charge and engaged in combat">
+                <div className="text-rose-300 font-bold text-xs">{armed}</div><div className="text-slate-400 uppercase">Armed</div>
+              </div>
+              <div className="bg-slate-900/60 border border-slate-800 py-1" title="Hiding in (or running to) their housing">
+                <div className="text-emerald-300 font-bold text-xs">{hiding}</div><div className="text-slate-400 uppercase">Hiding</div>
+              </div>
+              <div className="bg-slate-900/60 border border-slate-800 py-1" title="Running around the deck (unhoused during combat)">
+                <div className="text-amber-300 font-bold text-xs">{running}</div><div className="text-slate-400 uppercase">Running</div>
+              </div>
+            </div>
+          );
+        })()}
 
         {/* Crew Amount and Average Health (Moved below actions) */}
         <div className="pt-2 border-t border-slate-800/80 flex flex-col gap-2 font-mono text-[11px]">
@@ -2657,7 +2683,7 @@ export const TacticalCanvas: React.FC<TacticalCanvasProps> = ({
                   onClick={() => engine.setGear('forward')}
                   className={`px-1.5 py-0.5 rounded transition-all ${
                     engine.behemoth.gear !== 'reverse'
-                      ? 'bg-cyan-500 text-slate-950 shadow-sm'
+                      ? 'g-tab-active'
                       : 'text-slate-400 hover:text-slate-200'
                   }`}
                   title="Forward Gear (Bow routes, normal turning)"
@@ -2744,7 +2770,7 @@ export const TacticalCanvas: React.FC<TacticalCanvasProps> = ({
               onClick={() => engine.setBehemothSpeed(2)}
               className={`py-0.5 rounded border transition-all leading-tight ${
                 engine.behemoth.targetSpeed === 2
-                  ? 'bg-cyan-500 text-slate-950 border-cyan-400'
+                  ? 'g-tab-active'
                   : 'bg-slate-900/80 text-slate-400 border-slate-800 hover:text-slate-200'
               }`}
               title="2 kts = 1,650 UU/s"
@@ -2757,7 +2783,7 @@ export const TacticalCanvas: React.FC<TacticalCanvasProps> = ({
               onClick={() => engine.setBehemothSpeed(5)}
               className={`py-0.5 rounded border transition-all leading-tight ${
                 engine.behemoth.targetSpeed === 5
-                  ? 'bg-cyan-500 text-slate-950 border-cyan-400'
+                  ? 'g-tab-active'
                   : 'bg-slate-900/80 text-slate-400 border-slate-800 hover:text-slate-200'
               }`}
               title="5 kts = 4,125 UU/s"
@@ -2770,7 +2796,7 @@ export const TacticalCanvas: React.FC<TacticalCanvasProps> = ({
               onClick={() => engine.setBehemothSpeed(8)}
               className={`py-0.5 rounded border transition-all leading-tight ${
                 engine.behemoth.targetSpeed === 8
-                  ? 'bg-cyan-500 text-slate-950 border-cyan-400'
+                  ? 'g-tab-active'
                   : 'bg-slate-900/80 text-slate-400 border-slate-800 hover:text-slate-200'
               }`}
               title="8 kts = 6,600 UU/s"
@@ -2824,17 +2850,20 @@ export const TacticalCanvas: React.FC<TacticalCanvasProps> = ({
           </div>
 
           {/* Navigation Controls Key Guide */}
-          <div className="text-[10px] text-slate-500 border-t border-slate-800/50 pt-1 flex justify-between">
+          <div className="text-[10px] text-slate-500 border-t border-slate-800/50 pt-1 flex flex-wrap justify-between gap-x-2 gap-y-1">
             {([['N', 'add WP (hold)'], ['⇧N', 'rebuild'], ['R', 'centre'], ['F', 'stop']] as const).map(([k, label]) => (
-              <span key={k} className="flex items-center gap-1">
+              <span key={k} className="flex items-center gap-1 whitespace-nowrap">
                 <kbd className="px-1 rounded border border-slate-600 bg-slate-800 text-slate-200 font-bold">{k}</kbd>
                 <span>{label}</span>
               </span>
             ))}
+          </div>
+          {/* Nose departure switch: its own row under the key guide (no horizontal scroll in the panel) */}
+          <div className="flex">
             <button
               type="button"
               onClick={() => engine.toggleNoseDepartureMode()}
-              className="text-[10px] px-1.5 py-0.5 bg-slate-900/80 hover:bg-slate-800 rounded border border-slate-700/60 text-slate-300 font-mono transition-colors ml-auto"
+              className="text-[10px] px-1.5 py-0.5 bg-slate-900/80 hover:bg-slate-800 rounded border border-slate-700/60 text-slate-300 font-mono transition-colors"
               title="Toggle between Direct Angle (avoids sideways hook) and Heading Curve at Behemoth's nose"
             >
               Nose: <span className={engine.behemoth.allowNoseAngle !== false ? "text-cyan-400 font-bold" : "text-amber-400 font-bold"}>
@@ -2886,7 +2915,7 @@ export const TacticalCanvas: React.FC<TacticalCanvasProps> = ({
               }}
               className={`px-2 py-0.5 rounded text-[10px] font-bold font-mono transition-all border ${
                 engine.benchmarkMode
-                  ? 'bg-cyan-500 text-slate-950 border-cyan-400 shadow-[0_0_10px_rgba(6,182,212,0.4)]'
+                  ? 'g-tab-active'
                   : 'bg-slate-900 text-slate-400 border-slate-800 hover:text-slate-200'
               }`}
             >
@@ -3004,8 +3033,8 @@ export const TacticalCanvas: React.FC<TacticalCanvasProps> = ({
       <div className={`absolute top-12 right-2 z-20 pointer-events-auto flex flex-col w-40 sm:w-44 md:w-48 bg-slate-950/90 border border-slate-800/80 backdrop-blur-md rounded-xl shadow-2xl overflow-hidden transition-all duration-200 ${
         isCombatLogFolded ? 'max-h-9' : 'max-h-[calc(100%-190px)]'
       }`}>
-        <div className="flex items-center justify-between text-[10px] font-mono font-bold text-slate-400 uppercase tracking-wider border-b border-slate-800/80 px-2 py-1.5 bg-slate-900/50">
-          <div className="flex items-center gap-1.5 text-slate-300 min-w-0">
+        <div className="g-strip flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider border-b border-slate-800 px-2 py-1.5">
+          <div className="flex items-center gap-1.5 text-cyan-400 min-w-0">
             <Radio className="w-3 h-3 text-cyan-400 animate-pulse shrink-0" />
             <span className="truncate">TACTICAL LOG</span>
             <span className="text-[10px] text-slate-500 font-normal">({engine.logMessages.length})</span>

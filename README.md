@@ -24,7 +24,7 @@ npm run dev      # opens on http://localhost:5173/
 
 | Mode | What it is for |
 | :--- | :--- |
-| **Radar (Tactical)** | Live combat in a 2D top-down view or a low-poly 3D view. Spawn creatures, steer the ship with waypoints and speed presets (0–15 kts, 15 = Overdrive), Auto Nav (circle / escape), deck loadout presets, crew stances, combat log. |
+| **Radar (Tactical)** | Live combat in a 2D top-down view or a low-poly 3D view. Spawn creatures, steer the ship with waypoints and speed presets (0–15 kts, 15 = Overdrive), Auto Nav (circle / escape), deck loadout presets, crew panel (Combat / Calm / Storm status), combat log. |
 | **AI Tree** | Visual behavior-tree editor per creature. Each node shows a short description of what it does in the inspector. |
 | **Tuning** | Every stat for weapons, creatures, buildings, crew, relations and fleets. Click the **?** next to a stat for an explanation. Save to the project files (Cmd/Ctrl + S), export / import JSON. Includes headless batch runs. |
 | **TTK** | Time-to-kill matrix, every weapon vs every creature: a quick **Formula** estimate, or **Measured** from real simulated fights. |
@@ -65,8 +65,9 @@ Mounts: 4 per side plus 2 at the stern. Each turns inside its own cone (Cone Rad
 ## Ship, crew and buildings
 
 - Behemoth footprint 505 × 130 m; world tile 2.5 km; 1 kt = 8.25 m/s; cruise 10 kts.
-- 50 crew on the flight deck with three stances: Neutral, Hide, Attack (rifles vs flyers and boarders).
-- 8 building slots: housing, jobs, services and energy. Destroyed buildings stop working and take no more damage.
+- 50 crew on the flight deck, no stance buttons. Calm: they wander. Combat: crew you engage spend a Personal Defence Kit charge and shoot rifles at creatures near the deck; other crew with housing hide there; crew without housing run around the deck.
+- **Start Storm** (main menu): every crew member with housing shelters there, even armed crew in combat.
+- Deck build grid: housing, jobs, services and energy buildings placed as polyomino footprints. Destroyed buildings stop working and take no more damage.
 
 ---
 

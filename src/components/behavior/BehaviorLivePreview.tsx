@@ -235,7 +235,7 @@ export const BehaviorLivePreview: React.FC<BehaviorLivePreviewProps> = ({
       </div>
 
       {/* Mini Radar Canvas */}
-      <div className="relative p-2 flex items-center justify-center bg-[#060d17] border-b border-slate-800">
+      <div className="relative p-2 flex items-center justify-center bg-slate-950 border-b border-slate-800">
         <canvas
           ref={canvasRef}
           width={280}

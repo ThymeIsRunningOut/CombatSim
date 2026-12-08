@@ -34,10 +34,9 @@ export function weaponDistancePx(w: WeaponDef): number {
   return w.distance && w.distance > 0 ? metersToPx(w.distance) : Infinity;
 }
 
-/** Engagement range in px: detection range, but never beyond what the weapon can reach. */
+/** Engagement range in px: the weapon's Range (Distance), the same as its max travel. */
 export function weaponEngageRangePx(w: WeaponDef): number {
-  const det = w.detectionRange && w.detectionRange > 0 ? metersToPx(w.detectionRange) : Infinity;
-  return Math.min(det, weaponDistancePx(w));
+  return weaponDistancePx(w);
 }
 
 export function shootingAreaPx(w: WeaponDef): number {
@@ -51,4 +50,27 @@ export function shootingAreaPx(w: WeaponDef): number {
 export function isInsideSprayCone(w: WeaponDef, f: number, l: number, targetRadiusPx = 0): boolean {
   if (f < -targetRadiusPx || f > weaponDistancePx(w) + targetRadiusPx) return false;
   return Math.abs(l) <= shootingAreaPx(w) + Math.max(0, w.coneRadius || 0) * Math.max(0, f) + targetRadiusPx;
+}
+
+/** Gap between shots inside a burst (s): 1 / Shots per second. */
+export function shotIntervalSec(w: WeaponDef): number {
+  return w.fireRate > 0 ? 1 / w.fireRate : 1;
+}
+
+/**
+ * Length of one burst (s): Fire Duration, cut short when the charges run out first
+ * (Physical: charges / ammoPerShot shots at Shots/s; Energy: charges are seconds of beam; Chemical pays per burst).
+ */
+export function burstSeconds(w: WeaponDef): number {
+  const dur = w.fireDuration || 3;
+  if (w.damageType === 'Energy') return Math.max(0, Math.min(dur, w.ammoCapacity || 0));
+  if (w.damageType === 'Chemical') return dur;
+  const shots = Math.floor((w.ammoCapacity || 0) / Math.max(1e-6, w.ammoPerShot || 1));
+  return Math.max(0, Math.min(dur, shots * shotIntervalSec(w)));
+}
+
+/** Share of time a mount is firing: burst / (burst + recharge). */
+export function firingDuty(w: WeaponDef): number {
+  const b = burstSeconds(w);
+  return b / Math.max(1e-6, b + (w.reloadTime || 0));
 }

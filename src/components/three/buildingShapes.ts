@@ -58,3 +58,27 @@ export function buildingShape(buildingId: string): { geo: THREE.BufferGeometry; 
   const h = hash(buildingId);
   return { geo: shapeGeometry(h % SHAPES.length), yaw: ((h >>> 8) % 4) * (Math.PI / 2) };
 }
+
+const fpCache = new Map<string, THREE.BufferGeometry>();
+
+/**
+ * Geometry for a building's footprint on the deck build grid (cells relative to the anchor, already rotated),
+ * centred on the footprint centroid. cellX / cellZ are the cell size in metres along the hull / across the deck.
+ */
+export function footprintGeometry(cells: Array<[number, number]>, cellX: number, cellZ: number): THREE.BufferGeometry {
+  const key = `${cells.map((c) => c.join(',')).join(';')}|${cellX.toFixed(2)}|${cellZ.toFixed(2)}`;
+  let g = fpCache.get(key);
+  if (g) return g;
+  const cx = cells.reduce((a, c) => a + c[0] + 0.5, 0) / cells.length;
+  const cz = cells.reduce((a, c) => a + c[1] + 0.5, 0) / cells.length;
+  const parts: Part[] = [];
+  for (const [i, j] of cells) {
+    const x = (i + 0.5 - cx) * cellX;
+    const z = (j + 0.5 - cz) * cellZ;
+    parts.push({ geo: box([x, 0.5, z], [cellX * 0.98, 1, cellZ * 0.98]), color: '#ffffff' });
+    parts.push({ geo: box([x, 1.06, z], [cellX * 0.62, 0.12, cellZ * 0.62]), color: '#c9cdd3' });
+  }
+  g = mergeParts(parts);
+  fpCache.set(key, g);
+  return g;
+}

@@ -2,8 +2,11 @@ import React, { useState } from 'react';
 import { traverseArcDeg } from '../engine/weapons';
 import { BehemothState, WeaponSlot, WeaponDef, BuildingDef, BuildingSlot, DeckLoadoutPreset } from '../types/combat';
 import { Users, Shield, Zap, AlertTriangle, RefreshCw, X, Heart } from 'lucide-react';
+import { GameStatBar, GamePortrait, GAME_ART } from './ui/Game';
 
 interface BehemothHUDProps {
+  onOpenDeckBuilder?: () => void;
+  onOpenCrewManagement?: () => void;
   behemoth: BehemothState;
   weapons: WeaponDef[];
   onSelectSlot?: (slot: WeaponSlot) => void;
@@ -51,6 +54,8 @@ export const BehemothHUD: React.FC<BehemothHUDProps> = ({
   onSaveDeckPreset,
   onDeleteDeckPreset,
   onResetBehemoth,
+  onOpenCrewManagement,
+  onOpenDeckBuilder,
 }) => {
   // Deck loadout presets
   const [presetId, setPresetId] = useState<string>('');
@@ -68,8 +73,7 @@ export const BehemothHUD: React.FC<BehemothHUDProps> = ({
   const starboardSlots = behemoth.slots.filter((s) => s.row === 'starboard');
   const aftSlots = behemoth.slots.filter((s) => s.row === 'aft');
 
-  const miscA = behemoth.buildingSlots.filter((b) => b.row === 'misc_a');
-  const miscB = behemoth.buildingSlots.filter((b) => b.row === 'misc_b');
+  const deckBuildings = behemoth.buildingSlots.filter((b) => b.building);
   const crewPercent = behemoth.maxCrew > 0 ? Math.max(0, Math.min(100, (behemoth.crew / behemoth.maxCrew) * 100)) : 0;
 
   // 3-Track Crew Allocation: Each crew member can be assigned to 1 Housing, 1 Job, and 1 Service
@@ -154,7 +158,7 @@ export const BehemothHUD: React.FC<BehemothHUDProps> = ({
         {/* Slot ID and Badges */}
         <div className="flex items-center justify-between gap-1">
           <span className={`text-[10px] font-mono font-bold ${isSelected ? 'text-cyan-300' : 'text-slate-400'}`}>
-            {slot.row === 'misc_a' ? 'A' : 'B'}{slot.slotIndex + 1}
+            {deckBuildings.indexOf(slot) + 1}
           </span>
           <div className="flex items-center gap-1">
             {b && (
@@ -323,10 +327,6 @@ export const BehemothHUD: React.FC<BehemothHUDProps> = ({
           <div className="flex items-center gap-1">
             {slot.isStunned ? (
               <span className="text-[10px] px-1 bg-amber-500/20 text-amber-300 rounded font-mono animate-pulse">STUN</span>
-            ) : slot.isCoolingDown ? (
-              <span className="text-[10px] px-1 bg-amber-500/20 text-amber-300 rounded font-mono flex items-center gap-0.5">
-                CD {slot.cooldownDurationRemaining.toFixed(1)}s
-              </span>
             ) : slot.isReloading ? (
               <span className="text-[10px] px-1 bg-cyan-500/20 text-cyan-300 rounded font-mono flex items-center gap-0.5">
                 <RefreshCw className="w-2 h-2 animate-spin" /> RLD
@@ -453,7 +453,7 @@ export const BehemothHUD: React.FC<BehemothHUDProps> = ({
 
   if (collapsed) {
     return (
-      <div className="bg-[#0b1728]/95 border-t border-slate-800 px-4 py-1.5 select-none flex items-center justify-between text-xs font-mono">
+      <div className="bg-slate-900/95 border-t border-slate-800 shadow-[0_-2px_0_rgba(13,22,36,0.95)] px-4 py-1.5 select-none flex items-center justify-between text-xs font-mono">
         <div className="flex items-center gap-4 text-slate-300">
           <span>HULL <span className="text-cyan-300">{Math.round(hullPercent)}%</span></span>
           <span>CREW <span className="text-emerald-300">{behemoth.crew}/{behemoth.maxCrew}</span></span>
@@ -464,14 +464,14 @@ export const BehemothHUD: React.FC<BehemothHUDProps> = ({
             <button
               onClick={onResetBehemoth}
               title="Full health, clear stuns, default crew"
-              className="px-2 py-0.5 rounded border border-emerald-800 text-emerald-300 hover:bg-emerald-950/60"
+              className="g-btn g-btn-green px-2 py-0.5 text-[10px] [--g-chamfer:4px]"
             >
               ↺ Reset Behemoth
             </button>
           )}
           <button
             onClick={() => setCollapsed(false)}
-            className="px-2 py-0.5 rounded border border-slate-700 text-cyan-300 hover:bg-slate-800"
+            className="g-btn px-2 py-0.5 text-[10px] [--g-chamfer:4px]"
           >
             Show Deck ▲
           </button>
@@ -481,20 +481,20 @@ export const BehemothHUD: React.FC<BehemothHUDProps> = ({
   }
 
   return (
-    <div className="bg-[#0b1728]/95 border-t border-slate-800 px-3 py-1.5 select-none relative max-h-[36vh] overflow-y-auto">
+    <div className="bg-slate-900/95 border-t border-slate-800 shadow-[0_-2px_0_rgba(13,22,36,0.95)] px-3 py-1.5 select-none relative max-h-[36vh] overflow-y-auto">
       <div className="absolute right-3 top-1 z-10 flex items-center gap-1.5">
         {onResetBehemoth && (
           <button
             onClick={onResetBehemoth}
             title="Full health for hull, engine, turrets and buildings; clears all stuns; default crew count and assignments. Keeps position, route, ammo and creatures."
-            className="px-2 py-0.5 rounded border border-emerald-800 text-[10px] font-mono text-emerald-300 hover:bg-emerald-950/60"
+            className="g-btn g-btn-green px-2 py-0.5 text-[10px] [--g-chamfer:4px]"
           >
             ↺ Reset Behemoth
           </button>
         )}
         <button
           onClick={() => setCollapsed(true)}
-          className="px-2 py-0.5 rounded border border-slate-700 text-[10px] font-mono text-slate-400 hover:text-cyan-300 hover:bg-slate-800"
+          className="g-btn g-btn-muted px-2 py-0.5 text-[10px] [--g-chamfer:4px]"
         >
           Hide Deck ▼
         </button>
@@ -504,28 +504,18 @@ export const BehemothHUD: React.FC<BehemothHUDProps> = ({
         {/* Vessel Vital Gauges - Compact layout */}
         <div className="w-full lg:w-60 flex-shrink-0 flex flex-col gap-1.5">
           {/* Hull HP Bar */}
-          <div>
-            <div className="flex justify-between items-center text-[11px] font-mono mb-0.5">
-              <span className="flex items-center gap-1 text-slate-300 font-semibold">
-                <Shield className="w-3 h-3 text-cyan-400" /> HULL INTEGRITY
+          <GameStatBar
+            label="Hull Integrity"
+            icon={<Shield className="w-3 h-3 text-white" />}
+            value={behemoth.hullHp}
+            max={behemoth.maxHullHp}
+            color={hullPercent < 25 ? '#C73A5A' : hullPercent < 55 ? '#D6A019' : '#2FC372'}
+            valueText={
+              <span className={hullPercent < 30 ? 'text-rose-400 animate-pulse' : ''}>
+                {Math.round(behemoth.hullHp)}<span className="text-slate-400">/{behemoth.maxHullHp}</span>
               </span>
-              <span className={`${hullPercent < 30 ? 'text-rose-400 animate-pulse' : 'text-cyan-300'}`}>
-                {Math.round(behemoth.hullHp)} / {behemoth.maxHullHp} ({Math.round(hullPercent)}%)
-              </span>
-            </div>
-            <div className="h-2 bg-slate-900 rounded-full overflow-hidden p-0.5 border border-slate-700/60">
-              <div
-                className={`h-full rounded-full transition-all duration-300 ${
-                  hullPercent < 25
-                    ? 'bg-gradient-to-r from-red-600 to-rose-500'
-                    : hullPercent < 55
-                    ? 'bg-gradient-to-r from-amber-500 to-yellow-400'
-                    : 'bg-gradient-to-r from-cyan-600 to-blue-500'
-                }`}
-                style={{ width: `${hullPercent}%` }}
-              />
-            </div>
-          </div>
+            }
+          />
 
           {/* Inclinometer Tilt Gauge */}
           <div className="bg-slate-900/90 rounded-lg p-1.5 border border-slate-800 flex items-center justify-between">
@@ -555,8 +545,14 @@ export const BehemothHUD: React.FC<BehemothHUDProps> = ({
           {/* Crew */}
           <div className="bg-slate-900/80 px-2.5 py-1.5 rounded border border-slate-800 flex flex-col gap-1">
             <div className="flex items-center justify-between text-[11px] font-mono">
-              <span className="flex items-center gap-1 text-slate-300">
-                <Users className="w-3 h-3 text-emerald-400" /> CREW
+              <span className="flex items-center gap-1.5 text-white uppercase tracking-wide">
+                <GamePortrait src={GAME_ART.crewPortrait} alt="Crew" size={22} />
+                <Users className="w-3 h-3 text-cyan-400" /> Crew
+                {onOpenCrewManagement && (
+                  <button type="button" onClick={onOpenCrewManagement} className="g-btn px-1.5 py-0 text-[9px] ml-1 [--g-chamfer:3px]" title="Open Crew Management">
+                    Manage
+                  </button>
+                )}
               </span>
               <span className="flex items-center gap-1">
                 <span className={behemoth.crew <= 0 ? 'text-rose-400 font-bold' : 'text-emerald-300'}>{behemoth.crew}</span>
@@ -576,8 +572,8 @@ export const BehemothHUD: React.FC<BehemothHUDProps> = ({
                 )}
               </span>
             </div>
-            <div className="h-1 bg-slate-800 rounded-full overflow-hidden">
-              <div className="h-full bg-emerald-500 transition-all" style={{ width: `${crewPercent}%` }} />
+            <div className="g-bar-track">
+              <div className="g-bar-fill" style={{ width: `${crewPercent}%` }} />
             </div>
 
             {/* Crew Health & Assigned vs Unassigned Subrow */}
@@ -825,7 +821,12 @@ export const BehemothHUD: React.FC<BehemothHUDProps> = ({
             {/* Misc buildings: side column (2 rows x 4) with comfortable slot widths */}
             <div className="w-72 sm:w-80 flex-shrink-0 flex flex-col gap-1 border-l border-slate-800 pl-2">
               <div className="flex items-center justify-between text-[10px] font-mono">
-                <span className="text-emerald-400 font-bold">MISC BUILDINGS</span>
+                <span className="text-emerald-400 font-bold">DECK BUILDINGS <span className="text-slate-500">({deckBuildings.length})</span></span>
+                {onOpenDeckBuilder && (
+                  <button type="button" onClick={onOpenDeckBuilder} className="g-btn px-1.5 py-0 text-[10px] ml-auto mr-1 [--g-chamfer:3px]" title="Place, move, rotate and remove buildings on the deck grid">
+                    Edit deck
+                  </button>
+                )}
                 {onSetAllBuildingsHealth && (
                   <button
                     type="button"
@@ -838,10 +839,7 @@ export const BehemothHUD: React.FC<BehemothHUDProps> = ({
                 )}
               </div>
               <div className="grid grid-cols-2 gap-1">
-                {miscA.map((slot) => renderBuildingCard(slot))}
-              </div>
-              <div className="grid grid-cols-2 gap-1">
-                {miscB.map((slot) => renderBuildingCard(slot))}
+                {deckBuildings.map((slot) => renderBuildingCard(slot))}
               </div>
             </div>
           </div>

@@ -1,3 +1,5 @@
+import type { BuildingSlot } from '../types/combat';
+import { slotFootprintPos } from './deckGrid';
 import { distance, angleBetween } from './math';
 import { CANVAS_PX_PER_KNOT_SPEED, CANVAS_BEHEMOTH_HEIGHT_PX } from './measurements';
 
@@ -286,16 +288,15 @@ export function getWeaponSlotWorldPosition(
 }
 
 /**
- * Building slots: all on the flight deck (every building takes crew). 4 columns spread evenly along the deck,
- * misc_a on the port half, misc_b on the starboard half. Deck span from the concept (fractions of hull length
- * from the stern / of the half-beam).
+ * Flight deck build area (engine/deckGrid.ts), measured on the in-game Building Mode top view (Dec 2026):
+ * fractions of the hull length from the stern and of the half-beam.
  */
-export const FLIGHT_DECK_X0_FRAC = 0.307;
-export const FLIGHT_DECK_X1_FRAC = 0.812;
+export const FLIGHT_DECK_X0_FRAC = 0.328;
+export const FLIGHT_DECK_X1_FRAC = 0.791;
 export const BUILDING_ROW_LATERAL_FRAC = 0.3;
 export const BUILDING_COLUMNS = 4;
-/** Flight deck half-width as a fraction of the half-beam (concept deck incl. edge walkways). */
-export const FLIGHT_DECK_LATERAL_FRAC = 0.55;
+/** Build-grid half-width as a fraction of the half-beam. */
+export const FLIGHT_DECK_LATERAL_FRAC = 0.46;
 
 /** Flight deck rectangle in deck-local px: crew walk only inside it. */
 export function flightDeckBoundsLocal(vesselWidth: number, vesselHeight: number, margin = 2) {
@@ -310,21 +311,20 @@ export function flightDeckBoundsLocal(vesselWidth: number, vesselHeight: number,
 
 /** Building slot centre in deck-local px (origin = vessel centre, +x = bow, +y = starboard). */
 export function buildingSlotLocalPose(
-  slot: { slotIndex: number; row: 'misc_a' | 'misc_b' },
+  slot: BuildingSlot,
   vesselWidth: number,
   vesselHeight: number
 ): Point2D {
-  const span = (FLIGHT_DECK_X1_FRAC - FLIGHT_DECK_X0_FRAC) * vesselWidth;
-  const x = -vesselWidth / 2 + FLIGHT_DECK_X0_FRAC * vesselWidth + ((slot.slotIndex + 0.5) * span) / BUILDING_COLUMNS;
-  const y = (slot.row === 'misc_a' ? -1 : 1) * BUILDING_ROW_LATERAL_FRAC * (vesselHeight / 2);
-  return { x, y };
+  // Deck build grid (Dec 2026): the centroid of the building's footprint
+  const p = slotFootprintPos(slot, vesselWidth, vesselHeight);
+  return { x: p.x, y: p.y };
 }
 
 /**
  * Calculates world position for a building slot, taking vessel heading into account.
  */
 export function getBuildingSlotWorldPosition(
-  slot: { slotIndex: number; row: 'misc_a' | 'misc_b' },
+  slot: BuildingSlot,
   vesselCenter: { x: number; y: number; width: number; height: number },
   headingDegrees: number = 0
 ): Point2D {

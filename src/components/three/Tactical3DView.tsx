@@ -7,7 +7,8 @@ import { weaponSlotLocalPose, buildingSlotLocalPose } from '../../engine/navigat
 import { pxToMeters, METERS_PER_TILE, normalizeSpeedToKnots } from '../../engine/measurements';
 import { traverseArcDeg, weaponDistancePx, shootingAreaPx, isSprayWeapon } from '../../engine/weapons';
 import { buildBehemothGeometry, deckTopAt, mountBaseY, hullOutline, BEHEMOTH_HULL_TOP_Y, PALETTE, LATERAL_SCALE } from './behemothModel';
-import { buildingShape } from './buildingShapes';
+import { footprintGeometry } from './buildingShapes';
+import { deckGridGeometry, footprint } from '../../engine/deckGrid';
 import { mergeParts } from './lowpoly';
 import { getCreatureModel, isModelledCreature } from './creatureModels';
 import { generateWorld, BIOMES } from '../../engine/worldgen';
@@ -603,6 +604,9 @@ export const Tactical3DView: React.FC<Props> = ({ engine, selectedCreatureId, se
     const blastPool: THREE.Mesh[] = [];
     const cloudGeo = new THREE.CylinderGeometry(1, 1, 6, 16, 1, true);
     const cloudPool: THREE.Mesh[] = [];
+    const pdwPool: THREE.Mesh[] = []; // crew PDW tracers (round + fading trace)
+    const pdwA = new THREE.Vector3(), pdwB = new THREE.Vector3(), pdwP = new THREE.Vector3(), pdwQ = new THREE.Vector3();
+    const X_AXIS = new THREE.Vector3(1, 0, 0);
     const pooled = (pool: THREE.Mesh[], i: number, geo: THREE.BufferGeometry, opacity: number) => {
       if (!pool[i]) {
         const mat = new THREE.MeshBasicMaterial({ transparent: true, opacity, depthWrite: false });
@@ -773,18 +777,23 @@ export const Tactical3DView: React.FC<Props> = ({ engine, selectedCreatureId, se
         }
       }
 
-      // Buildings: Tetris-shaped footprints on the flight deck (shape picked from the building id)
+      // Buildings: polyomino footprints where they stand on the deck build grid
+      const gridGeo = deckGridGeometry(vc.width, vc.height);
+      // Buildings removed in the deck builder: drop their meshes
+      for (const [id, view] of buildingViews) {
+        if (!b.buildingSlots.some((sl) => sl.id === id)) { shipRoll.remove(view.mesh); view.mat.dispose(); buildingViews.delete(id); }
+      }
       for (const slot of b.buildingSlots) {
         const bv = ensureBuilding(slot);
         const local = buildingSlotLocalPose(slot, vc.width, vc.height);
         const x = M(local.x);
         bv.mesh.visible = !!slot.building;
         if (!slot.building) continue;
-        if (bv.mesh.userData.shapeOf !== slot.building.id) {
-          const shape = buildingShape(slot.building.id);
-          bv.mesh.geometry = shape.geo;
-          bv.mesh.rotation.y = shape.yaw;
-          bv.mesh.userData.shapeOf = slot.building.id;
+        const shapeKey = `${slot.building.id}|${slot.rotation}`;
+        if (bv.mesh.userData.shapeOf !== shapeKey) {
+          bv.mesh.geometry = footprintGeometry(footprint(slot.building.id, slot.rotation), M(gridGeo.cw), M(gridGeo.ch) * LATERAL_SCALE);
+          bv.mesh.rotation.y = 0;
+          bv.mesh.userData.shapeOf = shapeKey;
         }
         const dead = slot.health <= 0;
         const h = dead ? 1.5 : BUILDING_HEIGHT[slot.building.category ?? "job"] ?? 12;
@@ -1021,6 +1030,36 @@ export const Tactical3DView: React.FC<Props> = ({ engine, selectedCreatureId, se
       shots.count = s;
       shots.instanceMatrix.needsUpdate = true;
       if (shots.instanceColor) shots.instanceColor.needsUpdate = true;
+      // Crew PDW tracers: from the shooter on deck (ship frame, so tilt and lateral scale match the crew specks)
+      // to the aim point at the target's height; a bright round travels along a fading trace line
+      shipRoll.updateMatrixWorld();
+      let pi = 0;
+      for (const shot of engine.pdwShots) {
+        if (shot.sourceLocalX === undefined || shot.sourceLocalY === undefined) continue;
+        const life = Math.max(0, Math.min(1, shot.lifetime / Math.max(1e-6, shot.maxLifetime)));
+        const prog = 1 - life;
+        const ax = M(shot.sourceLocalX);
+        pdwA.set(ax, deckTopAt(ax) + 2.2, M(shot.sourceLocalY) * LATERAL_SCALE);
+        shipRoll.localToWorld(pdwA);
+        const tgt = shot.targetCreatureId ? engine.creatures.find((c) => c.id === shot.targetCreatureId) : undefined;
+        pdwB.set(M(shot.targetX), tgt ? creatureY(tgt) : LINE_SHOT_Y, M(shot.targetY));
+        const seg = (from: number, to: number, width: number, color: string, opacity: number) => {
+          pdwP.lerpVectors(pdwA, pdwB, from);
+          pdwQ.lerpVectors(pdwA, pdwB, to).sub(pdwP);
+          const len = pdwQ.length();
+          if (len < 1e-3) return;
+          const m = pooled(pdwPool, pi++, beamGeo, opacity);
+          m.position.copy(pdwP);
+          m.quaternion.setFromUnitVectors(X_AXIS, pdwQ.normalize());
+          m.scale.set(len, width, width);
+          const mat = m.material as THREE.MeshBasicMaterial;
+          mat.color.set(color);
+          mat.opacity = opacity;
+        };
+        seg(0, 1, 0.6, shot.color || '#7dd3fc', 0.35 * life);
+        seg(Math.max(0, prog - 0.3), Math.min(1, prog + 0.05), 1.8, '#e0f7ff', 1);
+      }
+      for (let i = pi; i < pdwPool.length; i++) pdwPool[i].visible = false;
       for (let i = bi; i < beamPool.length; i++) beamPool[i].visible = false;
       for (let i = ei; i < blastPool.length; i++) blastPool[i].visible = false;
       for (let i = ci; i < cloudPool.length; i++) cloudPool[i].visible = false;

@@ -18,7 +18,7 @@ export const TREE_UNITS_VERSION = METRIC_V1;
 
 /*
  * 'metric-v2' (Nov 2026): UE turret geometry for weapons.
- *   range -> distance (m, 0 = infinite) + detectionRange (m)
+ *   range -> distance (m, 0 = infinite); the separate detectionRange was merged into distance in Dec 2026
  *   shootingArc / rotationCap (deg) -> coneRadius (m at 1 m; half-angle = atan(coneRadius)), max ±85°
  *   old coneRadius (deg spread) -> spreadDeg (± half of it)
  *   shootingArea (barrel radius, m) added, default 2 m
@@ -42,12 +42,33 @@ export function migrateWeaponToMetric(w: any): any {
   return out;
 }
 
+/**
+ * Dec 2026: Detection Range merged into Distance (one Range for engagement and travel). The engine used
+ * min(detection, distance) to engage, so that is the merged value (0 / unset = infinite on either side).
+ */
+export function mergeWeaponRange(w: any): any {
+  if (!w || typeof w !== 'object') return w;
+  if ('cooldownDuration' in w || 'cooldown' in w) {
+    // Dec 2026: no rest timer between bursts (the recharge is the gap) and no stored shot interval (1 / fireRate)
+    w = { ...w };
+    delete w.cooldownDuration;
+    delete w.cooldown;
+  }
+  if (!('detectionRange' in w)) return w;
+  const out = { ...w };
+  const dist = typeof out.distance === 'number' && out.distance > 0 ? out.distance : Infinity;
+  const det = typeof out.detectionRange === 'number' && out.detectionRange > 0 ? out.detectionRange : Infinity;
+  const merged = Math.min(dist, det);
+  out.distance = Number.isFinite(merged) ? merged : 0;
+  delete out.detectionRange;
+  return out;
+}
+
 export function migrateWeaponToV2(w: any): any {
-  if (typeof w.distance === 'number' && typeof w.detectionRange === 'number') return w;
+  if (typeof w.distance === 'number') return mergeWeaponRange(w);
   const out = { ...w };
   const range = typeof out.range === 'number' ? out.range : 1000;
   out.distance = range;
-  out.detectionRange = range;
   const arc = Math.min(typeof out.shootingArc === 'number' ? out.shootingArc : 240, typeof out.rotationCap === 'number' ? out.rotationCap : 225);
   const half = Math.min(85, Math.max(0, arc / 2));
   const oldSpread = typeof out.coneRadius === 'number' ? out.coneRadius : 0;
@@ -96,6 +117,9 @@ export function migrateBehaviorTreeToMetric(tree: any): any {
  * UNITS_VERSION. Snapshots already tagged `units: 'metric-v1'` are returned unchanged.
  */
 export function migratePresetSnapshot<T extends Record<string, any>>(data: T): T {
+  if (data && typeof data === 'object' && data.units === UNITS_VERSION && Array.isArray(data.weapons)) {
+    return { ...data, weapons: data.weapons.map(mergeWeaponRange) };
+  }
   if (!data || typeof data !== 'object' || data.units === UNITS_VERSION) return data;
   let out: any = { ...data };
   // px era -> metric-v1

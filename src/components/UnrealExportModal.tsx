@@ -15,6 +15,7 @@ import {
   normalizeSpeedToKnots,
 } from '../engine/measurements';
 import { X, Copy, Check, Download, Box, Ship, Crosshair, Shield, Activity, Compass, Code, Table } from 'lucide-react';
+import { GameTitleBar } from './ui/Game';
 
 interface UnrealExportModalProps {
   isOpen: boolean;
@@ -128,34 +129,21 @@ struct FCreatureCombatAttributes : public FTableRowBase
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md">
-      <div className="relative w-full max-w-5xl max-h-[90vh] bg-slate-900 border border-cyan-500/30 rounded-2xl shadow-2xl flex flex-col overflow-hidden text-slate-200 font-sans">
+      <div className="relative w-full max-w-5xl max-h-[90vh] g-panel flex flex-col overflow-hidden text-slate-200 font-sans">
         {/* Header */}
-        <div className="px-6 py-4 bg-slate-950/70 border-b border-slate-800 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="p-2 rounded-xl bg-cyan-950/70 border border-cyan-500/40 text-cyan-400">
-              <Box className="w-5 h-5" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-lg font-bold text-slate-100 tracking-wide">
-                  Unreal Engine Telemetry & Measurements Bridge
-                </h2>
-                <span className="px-2 py-0.5 text-[10px] font-mono font-bold bg-cyan-500/10 text-cyan-400 border border-cyan-500/30 rounded">
-                  UE5 (1 UU = 1 cm)
-                </span>
-              </div>
-              <p className="text-xs text-slate-400">
-                Calibrated in-game measurements: 1 World Tile = 2.7 km (270,000 GU) • Behemoth = 500m (50,000 GU)
-              </p>
-            </div>
-          </div>
-          <button
-            onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
+        <GameTitleBar
+          title="Unreal Engine Telemetry & Measurements Bridge"
+          left={<Box className="w-5 h-5 text-cyan-400" />}
+          right={
+            <span className="hidden md:inline px-2 py-0.5 text-[10px] font-mono font-bold normal-case bg-cyan-950 text-cyan-400 border border-cyan-500/30">
+              UE5 (1 UU = 1 cm)
+            </span>
+          }
+          onClose={onClose}
+        />
+        <p className="px-4 pt-2 text-xs text-slate-400">
+          Calibrated in-game measurements: 1 World Tile = 2.7 km (270,000 GU) • Behemoth = 500m (50,000 GU)
+        </p>
 
         {/* Defined Measurements KPI Cards */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3 p-6 bg-slate-950/40 border-b border-slate-800/80">
@@ -309,8 +297,7 @@ struct FCreatureCombatAttributes : public FTableRowBase
                       <tr className="bg-slate-900 border-b border-slate-800 text-[11px] text-slate-400">
                         <th className="p-2.5">Weapon</th>
                         <th className="p-2.5">Type</th>
-                        <th className="p-2.5">Distance (UU)</th>
-                        <th className="p-2.5">Detection (UU)</th>
+                        <th className="p-2.5">Range (UU)</th>
                         <th className="p-2.5">Cone Radius (UU)</th>
                         <th className="p-2.5">Shooting Area (UU)</th>
                         <th className="p-2.5">Projectile (m/s)</th>
@@ -328,7 +315,6 @@ struct FCreatureCombatAttributes : public FTableRowBase
                             </span>
                           </td>
                           <td className="p-2.5 text-cyan-400 font-bold">{w.ballistics.distanceUU ? w.ballistics.distanceUU.toLocaleString() : '∞'}</td>
-                          <td className="p-2.5 text-slate-400">{w.ballistics.detectionRangeUU.toLocaleString()}</td>
                           <td className="p-2.5 text-purple-400">{w.ballistics.coneRadiusUU.toLocaleString()}</td>
                           <td className="p-2.5 text-purple-300">{w.ballistics.shootingAreaUU.toLocaleString()}</td>
                           <td className="p-2.5 text-emerald-400">{w.ballistics.projectileSpeedMps} m/s</td>

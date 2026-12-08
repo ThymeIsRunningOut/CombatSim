@@ -24,7 +24,7 @@ const MEASURED_METHOD = 'sailing-v1';
  * times without changing any stat (damage rules in math.ts, behavior runtime, aggression, measuring method):
  * older runs then show as stale and stop calibrating the Predicted matrix.
  */
-export const MEASURED_RULES_VERSION = '2026-11-30';
+export const MEASURED_RULES_VERSION = '2026-12-07'; // deck build grid (creatures target buildings where they stand), new crew behaviour
 export const measuredTurnForSeed = (seed: number) => (seed % 2 === 1 ? 1 : -1) * MEASURED_TURN_DEG_PER_S;
 
 export interface MeasuredCell {

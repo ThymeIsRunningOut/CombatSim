@@ -503,9 +503,9 @@ export const BehaviorEditor: React.FC<BehaviorEditorProps> = ({
   }, [engine.behemoth.slots]);
 
   return (
-    <div className="flex flex-col h-full w-full bg-[#050b14] select-none overflow-hidden font-mono text-xs">
+    <div className="flex flex-col h-full w-full bg-slate-950 select-none overflow-hidden font-mono text-xs">
       {/* TOP TOOLBAR */}
-      <div className="h-13 bg-[#081220] border-b border-slate-800 px-4 py-2 flex items-center justify-between z-20">
+      <div className="h-13 bg-slate-900 border-b border-slate-800 px-4 py-2 flex items-center justify-between z-20">
         {/* Threat Selector & State Tabs */}
         <div className="flex items-center gap-3">
           {/* Creature Selector */}
@@ -546,7 +546,7 @@ export const BehaviorEditor: React.FC<BehaviorEditorProps> = ({
               onClick={() => setActiveStateFilter('all')}
               className={`px-2.5 py-1 rounded text-[11px] font-bold transition-all ${
                 activeStateFilter === 'all'
-                  ? 'bg-cyan-500 text-slate-950 shadow-sm'
+                  ? 'g-tab-active'
                   : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800'
               }`}
             >
@@ -702,7 +702,7 @@ export const BehaviorEditor: React.FC<BehaviorEditorProps> = ({
               onClick={() => setRightPanelTab('inspector')}
               className={`flex-1 py-1.5 rounded text-[11px] font-bold flex items-center justify-center gap-1.5 transition-all ${
                 rightPanelTab === 'inspector'
-                  ? 'bg-cyan-500 text-slate-950 shadow-sm'
+                  ? 'g-tab-active'
                   : 'text-slate-400 hover:text-slate-200'
               }`}
             >
@@ -713,7 +713,7 @@ export const BehaviorEditor: React.FC<BehaviorEditorProps> = ({
               onClick={() => setRightPanelTab('telemetry')}
               className={`flex-1 py-1.5 rounded text-[11px] font-bold flex items-center justify-center gap-1.5 transition-all ${
                 rightPanelTab === 'telemetry'
-                  ? 'bg-cyan-500 text-slate-950 shadow-sm'
+                  ? 'g-tab-active'
                   : 'text-slate-400 hover:text-slate-200'
               }`}
             >

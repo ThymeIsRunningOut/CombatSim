@@ -7,6 +7,7 @@ import {
   WeaponSlot,
   Projectile,
   BuildingSlot,
+  BuildingDef,
   CrewMemberAgent,
   CrewPdwShot,
   CrewStance,
@@ -26,7 +27,7 @@ const ESCAPE_RADIUS_MULTIPLIER = 2;
 const VIRTUAL_TARGET_WIDTH = 92;
 const VIRTUAL_TARGET_HEIGHT = 66;
 const VIRTUAL_TARGET_SLOT: BuildingSlot = {
-  id: 'virtual_target', slotIndex: 0, row: 'misc_a',
+  id: 'virtual_target', gridX: 0, gridY: 0, rotation: 0, utilities: [],
   building: { id: 'virtual', name: 'Target', description: '', maxHealth: 1, powerBonus: 0, powerDraw: 0, color: '#000000', requiredCrew: 0 },
   health: 1, maxHealth: 1, isStunned: false, stunTimer: 0, isOffline: false, assignedCrew: 0,
 };
@@ -34,7 +35,7 @@ import { calculateDamageAgainstCreature, updateVesselTilt, calculateRamImpulse, 
 import { random, setSeed, getSeed } from './rng';
 import {
   traverseArcDeg, weaponEngageRangePx, weaponDistancePx, shootingAreaPx, isSprayWeapon, isBeamWeapon,
-  isContinuousWeapon, isInsideSprayCone,
+  isContinuousWeapon, isInsideSprayCone, shotIntervalSec,
 } from './weapons';
 
 /** Chemical spray: a lingering cloud is dropped at the nearest sprayed target every N seconds. */
@@ -45,6 +46,35 @@ import { knotsSpeedToPxPerSec, metersToPx, pxToMeters, CROWD_DISPERSION_DEFAULT_
 import { updateCreatureAI } from './creatureAI';
 import { DEFAULT_BUILDINGS, DEFAULT_CREW_CONFIG } from '../data/presets';
 import { syncCrewAgents, tickCrewSimulation } from './crew';
+import { syncAssignedCounts, damageCrew, adjustSlotCrew, assignCrewMember, autoAssign, applySpeciesMix, slotRole, crewMaxHp, buildingRole, initialAssignment } from './crewRoster';
+import type { CrewSpecies } from '../data/crewTraits';
+import { DEFAULT_DECK_BUILDINGS, DeckLayoutEntry, findFreeSpot, canPlaceBuilding, slotFootprintPos } from './deckGrid';
+import { UTILITY_SLOTS, UtilityType, newUtility } from '../data/utilities';
+
+/** A building placed on the deck grid (utility slots only on housing / workplace buildings). */
+export function makeBuildingSlot(id: string, def: BuildingDef, spot: { gridX: number; gridY: number; rotation: number }, utilities?: Array<string | null>): BuildingSlot {
+  const role = buildingRole(def);
+  return {
+    id,
+    gridX: spot.gridX,
+    gridY: spot.gridY,
+    rotation: spot.rotation,
+    utilities: role === 'housing' || role === 'job'
+      ? Array.from({ length: UTILITY_SLOTS }, (_, i) => (utilities?.[i] ? newUtility(utilities[i] as UtilityType) : null))
+      : [],
+    building: { ...def },
+    health: def.maxHealth,
+    maxHealth: def.maxHealth,
+    isStunned: false,
+    stunTimer: 0,
+    isOffline: false,
+    assignedCrew: def.requiredCrew ?? 1,
+  };
+}
+
+/** Hidden crew take this share of the damage their building takes (housing shelter: 75% less). */
+export const HIDDEN_CREW_DAMAGE_FACTOR = 0.25;
+import { worldToDeckLocal as worldToDeckLocalFn } from './navigation';
 import {
   generateSmoothPath,
   getWeaponSlotWorldPosition,
@@ -155,8 +185,6 @@ export class SimulationEngine {
         rotationCap: undefined, // optional per-mount limit; the weapon cone applies otherwise
         isFiring: false,
         burstRemaining: 0,
-        isCoolingDown: false,
-        cooldownDurationRemaining: 0,
         currentFireDuration: 0,
         isStunned: false,
         stunTimer: 0,
@@ -182,8 +210,6 @@ export class SimulationEngine {
         rotationCap: undefined, // optional per-mount limit; the weapon cone applies otherwise
         isFiring: false,
         burstRemaining: 0,
-        isCoolingDown: false,
-        cooldownDurationRemaining: 0,
         currentFireDuration: 0,
         isStunned: false,
         stunTimer: 0,
@@ -209,8 +235,6 @@ export class SimulationEngine {
         rotationCap: undefined,
         isFiring: false,
         burstRemaining: 0,
-        isCoolingDown: false,
-        cooldownDurationRemaining: 0,
         currentFireDuration: 0,
         isStunned: false,
         stunTimer: 0,
@@ -220,35 +244,14 @@ export class SimulationEngine {
       });
     }
 
-    // Two miscellaneous building rows (4 slots each)
+    // Deck buildings on the build grid (engine/deckGrid.ts): the default deck, each building near its old pad
     const buildingSlots: BuildingSlot[] = [];
-    const defaultLayout = [
-      'basic_living_quarters',
-      'fuel_generator',
-      'medbay',
-      'base_material_workshop',
-      'biochem_plant',
-      'consumer_factory',
-      'academy',
-      'social_dome'
-    ];
-    (['misc_a', 'misc_b'] as const).forEach((row, r) => {
-      for (let i = 0; i < 4; i++) {
-        const def = DEFAULT_BUILDINGS.find((b) => b.id === defaultLayout[r * 4 + i]) || null;
-        buildingSlots.push({
-          id: `${row}_${i}`,
-          slotIndex: i,
-          row,
-          building: def,
-          health: def ? def.maxHealth : 0,
-          maxHealth: def ? def.maxHealth : 0,
-          isStunned: false,
-          stunTimer: 0,
-          isOffline: false,
-          assignedCrew: def ? (def.requiredCrew ?? 1) : 0,
-        });
-      }
-    });
+    for (const d of DEFAULT_DECK_BUILDINGS) {
+      const def = DEFAULT_BUILDINGS.find((x) => x.id === d.buildingId);
+      if (!def) continue;
+      const spot = findFreeSpot(buildingSlots, def.id, d.col, d.row);
+      if (spot) buildingSlots.push(makeBuildingSlot(`bld_${buildingSlots.length}`, def, spot));
+    }
 
     this.behemoth = {
       maxHullHp: 1000,
@@ -271,7 +274,8 @@ export class SimulationEngine {
       crew: DEFAULT_CREW,
       maxCrew: DEFAULT_CREW,
       crewMemberHp: CREW_HP,
-      crewStance: 'neutral',
+      inCombat: false,
+      stormActive: false,
       crewConfig: { ...DEFAULT_CREW_CONFIG },
       heading: 0,
       speed: 0,
@@ -299,7 +303,8 @@ export class SimulationEngine {
       this.behemoth.crew,
       this.behemoth.crewMemberHp,
       this.vesselCenter,
-      this.behemoth.buildingSlots
+      this.behemoth.buildingSlots,
+      this.behemoth.crewConfig?.speciesMix
     );
   }
 
@@ -410,6 +415,35 @@ export class SimulationEngine {
     this.addLog(`Creature detected: ${def.name} approached sonar field!`, 'info');
   }
 
+  /**
+   * Despawn All (enemy spawner): removes every fleet and every creature hostile to the ship (same test as combat
+   * detection), with all shots in flight. Crew carried off by a removed creature are dropped back on deck next tick.
+   */
+  despawnEnemies(): { creatures: number; fleets: number } {
+    const fleets = this.fleets.fleets.length;
+    const hostile = (c: CreatureRuntimeInstance) =>
+      !!c.fleetId || c.targetKind === 'behemoth' || hatesIds(this.hateMatrix, [BEHEMOTH_ID], this.hateIdsOf(c));
+    const before = this.creatures.length;
+    this.creatures = this.creatures.filter((c) => !hostile(c));
+    const creatures = before - this.creatures.length;
+    this.fleets.reset();
+    this.projectiles = [];
+    this.pdwShots = [];
+    if (creatures || fleets) this.addLog(`Despawned all enemies: ${creatures} creature${creatures === 1 ? '' : 's'}${fleets ? `, ${fleets} fleet${fleets === 1 ? '' : 's'}` : ''}.`, 'info');
+    return { creatures, fleets };
+  }
+
+  /**
+   * Storm (Dec 2026, main menu Start Storm): a dangerous event. While it lasts, every crew member with living housing
+   * shelters there, even engaged (armed) crew in combat; they keep their kit charge and come back out when it ends.
+   * Crew without housing behave as usual. Cleared by reset().
+   */
+  setStorm(active: boolean) {
+    if (!!this.behemoth.stormActive === active) return;
+    this.behemoth.stormActive = active;
+    this.addLog(active ? '[STORM] Storm started: housed crew take shelter in their housing.' : '[STORM] Storm over: crew come back out.', active ? 'warn' : 'info');
+  }
+
   addLog(text: string, type: 'info' | 'warn' | 'danger' | 'success' = 'info') {
     this.logMessages.unshift({
       id: random().toString(36),
@@ -474,7 +508,6 @@ export class SimulationEngine {
         slot.currentAmmo = slot.weapon.ammoCapacity;
         slot.isReloading = false;
         slot.cooldownRemaining = 0;
-        slot.isCoolingDown = false;
         slot.currentFireDuration = 0;
       }
     }
@@ -685,8 +718,6 @@ export class SimulationEngine {
       slot.isFiring = false;
       slot.beamActive = false;
       slot.burstAmmoPaid = false;
-      slot.isCoolingDown = false;
-      slot.cooldownDurationRemaining = 0;
       slot.currentFireDuration = 0;
     }
   }
@@ -849,9 +880,11 @@ export class SimulationEngine {
       bs.stunTimer = 0;
       bs.isOffline = false;
       bs.assignedCrew = bs.building ? (bs.building.requiredCrew || 1) : 0;
+      bs.utilities = bs.utilities.map((u) => (u ? newUtility(u.type) : null)); // fresh kits for a fresh test
     }
     b.crew = b.maxCrew;
-    this.crewAgents = syncCrewAgents([], b.crew, b.crewMemberHp || CREW_HP, this.vesselCenter, b.buildingSlots);
+    this.crewAgents = syncCrewAgents([], b.crew, b.crewMemberHp || CREW_HP, this.vesselCenter, b.buildingSlots, b.crewConfig?.speciesMix);
+    syncAssignedCounts(b, this.crewAgents);
     this.addLog('[RESET] Behemoth restored: full health, stuns cleared, default crew and assignments.', 'info');
   }
 
@@ -1150,25 +1183,13 @@ export class SimulationEngine {
           slot.currentAmmo = slot.weapon.ammoCapacity;
           slot.isReloading = false;
           slot.reloadProgress = 0;
+          slot.currentFireDuration = 0;
           slot.totalPacksLoaded = (slot.totalPacksLoaded || 0) + 1;
           this.addLog(`[RECHARGE] Mount ${slot.id.toUpperCase()} (${slot.weapon.name}): Loaded ${slot.weapon.packName || `${slot.weapon.ammoCapacity} charges`}. Ready to fire!`, 'info');
         }
         continue;
       }
 
-      // Handle Cooldown Duration (Burst Cooldown)
-      if (slot.isCoolingDown) {
-        slot.cooldownDurationRemaining -= dt;
-        if (slot.cooldownDurationRemaining <= 0) {
-          slot.isCoolingDown = false;
-          slot.cooldownDurationRemaining = 0;
-          slot.currentFireDuration = 0;
-          this.addLog(`[READY] Mount ${slot.id.toUpperCase()} (${slot.weapon.name}): Heat vented & cooldown complete. Ready to fire!`, 'info');
-        } else {
-          slot.isFiring = false;
-          continue;
-        }
-      }
 
       // Handle individual projectile interval delay
       if (slot.cooldownRemaining > 0) {
@@ -1361,30 +1382,24 @@ export class SimulationEngine {
         this.fireWeapon(slot, slotWorldX, slotWorldY, closestTarget, leadTargetX, leadTargetY);
         slot.currentAmmo -= w.ammoPerShot;
         slot.totalChargesUsed = (slot.totalChargesUsed || 0) + w.ammoPerShot;
-        slot.cooldownRemaining = w.fireRate > 0 ? 1 / w.fireRate : w.cooldown;
+        const shotInterval = shotIntervalSec(w);
+        slot.cooldownRemaining = shotInterval;
         slot.isFiring = true;
 
-        // Track fire duration progress
-        const shotInterval = w.fireRate > 0 ? 1 / w.fireRate : 0.1;
+        // Burst = Fire Duration at Shots/s; the gap between bursts is the recharge (no separate rest timer)
         slot.currentFireDuration += shotInterval;
-
-        // Check if weapon has reached fireDuration limit
-        const maxFireDuration = w.fireDuration || 3.0;
-        if (slot.currentFireDuration >= maxFireDuration) {
-          slot.isCoolingDown = true;
-          slot.cooldownDurationRemaining = w.cooldownDuration || 2.0;
-          slot.currentFireDuration = 0;
-          slot.isFiring = false;
-          this.addLog(`[COOLDOWN] Mount ${slot.id.toUpperCase()} (${w.name}): Burst ceiling reached -> Cooling down (${w.cooldownDuration}s recharge)`, 'warn');
-        }
 
         // Track ammo consumption stats
         this.stats.totalAmmoConsumed[w.ammoType] = (this.stats.totalAmmoConsumed[w.ammoType] || 0) + w.ammoPerShot;
 
-        if (slot.currentAmmo < w.ammoPerShot) {
+        const burstDone = slot.currentFireDuration >= (w.fireDuration || 3.0) - 1e-9;
+        const empty = slot.currentAmmo < w.ammoPerShot;
+        if (burstDone || empty) {
           slot.isReloading = true;
           slot.reloadProgress = 0;
-          this.addLog(`[RECHARGE] Mount ${slot.id.toUpperCase()} (${w.name}): Charges depleted -> Recharging / Loading ${w.packName || w.ammoType} (${w.reloadTime}s)`, 'warn');
+          slot.currentFireDuration = 0;
+          slot.isFiring = false;
+          this.addLog(`[RECHARGE] Mount ${slot.id.toUpperCase()} (${w.name}): ${empty ? 'Charges depleted' : 'Burst complete'} -> Recharging ${w.packName || w.ammoType} (${w.reloadTime}s)`, 'warn');
         }
       } else {
         slot.isFiring = false;
@@ -1886,22 +1901,38 @@ export class SimulationEngine {
         this.behemoth.crew,
         this.behemoth.crewMemberHp || CREW_HP,
         this.vesselCenter,
-        this.behemoth.buildingSlots
+        this.behemoth.buildingSlots,
+        this.behemoth.crewConfig?.speciesMix
       );
     }
 
-    // Tick Boids Flocking, Navigation, Alert Stance, and Creature Snatching
+    // Tick crew behaviour (calm / combat / storm), deck navigation, PDW attacks and creature snatches
     // Crew only engage (and are only attacked by) creatures hostile to the ship
     const shipHostiles = this.creatures.filter(
       (c) => c.targetKind === 'behemoth' || hatesIds(this.hateMatrix, [BEHEMOTH_ID], this.hateIdsOf(c))
     );
+    // Combat (Dec 2026): starts when a creature hostile to the ship hunts it (Pursue) or fights back against it, and
+    // lasts until every hostile creature is dead, gone or retreating — a hunter circling out of range (and dipping to
+    // Neutral) doesn't end the fight, so sheltering crew stay inside for the whole engagement
+    const engaging = (c: CreatureRuntimeInstance) =>
+      c.hp > 0 && !c.fleetId && !c.escaped && (c.aggressionState === 'pursue' || (c.retaliateKind === 'behemoth' && (c.retaliateTimer ?? 0) > 0));
+    const stillAround = (c: CreatureRuntimeInstance) => c.hp > 0 && !c.fleetId && !c.escaped && c.aggressionState !== 'retreat';
+    const inCombat = shipHostiles.some(engaging) || (!!this.behemoth.inCombat && shipHostiles.some(stillAround));
+    if (this.behemoth.inCombat && !inCombat) {
+      // Combat over: a kit charge lasts one combat, so armed crew stand down
+      const armed = this.crewAgents.filter((a) => a.engaged);
+      for (const a of armed) a.engaged = false;
+      if (armed.length) this.addLog(`[CREW] Combat over: ${armed.length} armed crew stood down.`, 'info');
+    }
+    this.behemoth.inCombat = inCombat;
     const crewResult = tickCrewSimulation(
       this.crewAgents,
       this.behemoth,
       shipHostiles,
       this.creatureDefs,
       this.vesselCenter,
-      dt
+      dt,
+      this.combatConfig.underwaterDamageReduction
     );
 
     this.crewAgents = crewResult.agents;
@@ -1926,19 +1957,251 @@ export class SimulationEngine {
     if (crewResult.savedCount > 0) {
       this.stats.crewSaved = (this.stats.crewSaved || 0) + crewResult.savedCount;
     }
+    syncAssignedCounts(this.behemoth, this.crewAgents);
 
     for (const log of crewResult.logs) {
       this.addLog(log.text, log.type);
     }
   }
 
-  setCrewStance(stance: CrewStance) {
-    this.behemoth.crewStance = stance;
-    this.addLog(
-      `[CREW ALERT] Stance updated: ${stance.toUpperCase()}`,
-      stance === 'attack' ? 'warn' : stance === 'hide' ? 'info' : 'info'
-    );
+  /* ---------- Crew roster (Crew Management screen) ---------- */
+
+  /** Individual crew damage from a creature on crew out on deck (hidden crew are only hurt through their building). */
+  damageCrewMembers(damage: number, creature: CreatureRuntimeInstance | null, preferSlotId?: string) {
+    let at = creature ? worldToDeckLocalFn(creature.x, creature.y, this.vesselCenter, this.behemoth.heading || 0) : null;
+    const target = preferSlotId ? this.behemoth.buildingSlots.find((s) => s.id === preferSlotId) : undefined;
+    if (target) { const p = slotFootprintPos(target, this.vesselCenter.width, this.vesselCenter.height); at = { x: p.x, y: p.y }; }
+    const res = damageCrew(this.crewAgents, damage, at);
+    this.registerCrewDeaths(res.killed.length);
+    return res.killed;
   }
+
+  /** A hit building passes 25% of the damage to each crew member hiding inside it (housing shelter). */
+  buildingCrewCasualties(slot: BuildingSlot, damage: number) {
+    if (damage <= 0) return;
+    const inside = this.crewAgents.filter((a) => a.status === 'hidden' && a.hiddenInSlotId === slot.id && a.hp > 0);
+    if (!inside.length) return;
+    const dead: CrewMemberAgent[] = [];
+    for (const a of inside) {
+      a.hp -= damage * HIDDEN_CREW_DAMAGE_FACTOR;
+      if (a.hp <= 1e-6) { a.hp = 0; dead.push(a); }
+    }
+    if (dead.length) {
+      this.crewAgents = this.crewAgents.filter((a) => a.hp > 0);
+      this.registerCrewDeaths(dead.length);
+      this.addLog(`Crew killed sheltering in ${slot.building?.name ?? 'a building'}: ${dead.map((a) => a.name).join(', ')}.`, 'danger');
+    }
+  }
+
+  private registerCrewDeaths(n: number) {
+    if (n <= 0) return;
+    this.behemoth.crew = Math.max(0, this.behemoth.crew - n);
+    this.stats.crewLost += n;
+    this.enforceCrewCap();
+  }
+
+  /* ---------- Personal Defence Kits & Engage in Combat ---------- */
+
+  /** The kit a crew member would draw from: workplace first, then housing (standing buildings with charges). */
+  findKitFor(agent: CrewMemberAgent): { slot: BuildingSlot; index: number } | null {
+    for (const id of [agent.assignedJobSlotId, agent.assignedHousingSlotId]) {
+      const slot = id ? this.behemoth.buildingSlots.find((s) => s.id === id) : undefined;
+      if (!slot || slot.health <= 0) continue;
+      const index = slot.utilities.findIndex((u) => u?.type === 'pdk' && u.charges > 0);
+      if (index >= 0) return { slot, index };
+    }
+    return null;
+  }
+
+  /** Arms crew for one combat: each spends one kit charge (empty kits disappear). */
+  engageCrew(ids: string[]): { engaged: number; noKit: number; already: number } {
+    const set = new Set(ids);
+    const out = { engaged: 0, noKit: 0, already: 0 };
+    for (const a of this.crewAgents) {
+      if (!set.has(a.id)) continue;
+      if (a.engaged) { out.already++; continue; }
+      const kit = this.findKitFor(a);
+      if (!kit) { out.noKit++; continue; }
+      const u = kit.slot.utilities[kit.index]!;
+      u.charges -= 1;
+      if (u.charges <= 0) {
+        kit.slot.utilities[kit.index] = null;
+        this.addLog(`[CREW] ${kit.slot.building?.name ?? 'A building'}: Personal Defence Kit used up.`, 'warn');
+      }
+      a.engaged = true;
+      out.engaged++;
+    }
+    if (out.engaged) this.addLog(`[CREW] ${out.engaged} crew armed and engaged${out.noKit ? ` (${out.noKit} without a kit)` : ''}.`, 'warn');
+    return out;
+  }
+
+  /** Stand down (the spent charge is not refunded). */
+  standDownCrew(ids: string[]) {
+    const set = new Set(ids);
+    let n = 0;
+    for (const a of this.crewAgents) if (set.has(a.id) && a.engaged) { a.engaged = false; n++; }
+    if (n) this.addLog(`[CREW] ${n} crew stood down.`, 'info');
+    return n;
+  }
+
+  addUtility(slotId: string, type: UtilityType = 'pdk', index?: number): boolean {
+    const slot = this.behemoth.buildingSlots.find((s) => s.id === slotId);
+    if (!slot || slot.utilities.length === 0) return false;
+    const i = index ?? slot.utilities.findIndex((u) => !u);
+    if (i < 0 || i >= slot.utilities.length || slot.utilities[i]) return false;
+    slot.utilities[i] = newUtility(type);
+    return true;
+  }
+
+  /** Removing a utility voids it (remaining charges are lost). */
+  removeUtility(slotId: string, index: number): boolean {
+    const slot = this.behemoth.buildingSlots.find((s) => s.id === slotId);
+    if (!slot || !slot.utilities[index]) return false;
+    slot.utilities[index] = null;
+    return true;
+  }
+
+  /* ---------- Deck build grid ---------- */
+
+  /** Building definitions the deck builder can place (the app keeps it in step with Tuning). */
+  buildingCatalog: BuildingDef[] = DEFAULT_BUILDINGS;
+  setBuildingCatalog(defs: BuildingDef[]) { this.buildingCatalog = defs; }
+
+  private findBuildingDef(id: string) {
+    return this.buildingCatalog.find((b) => b.id === id) ?? DEFAULT_BUILDINGS.find((b) => b.id === id);
+  }
+
+  private newBuildingSlotId() {
+    let n = this.behemoth.buildingSlots.length;
+    while (this.behemoth.buildingSlots.some((s) => s.id === `bld_${n}`)) n++;
+    return `bld_${n}`;
+  }
+
+  /** Staff a new building from unassigned crew (required crew), as building pads always did. */
+  private staffBuilding(slot: BuildingSlot) {
+    if (!slot.building) return;
+    const role = slotRole(slot);
+    if (role === 'housing') { slot.assignedCrew = 0; autoAssign(this.behemoth, this.crewAgents, 'housing'); } // unhoused crew move into the new beds
+    else if (role === 'job') { slot.assignedCrew = 0; adjustSlotCrew(this.behemoth, this.crewAgents, slot.id, slot.building.requiredCrew ?? 1, true); }
+    else slot.assignedCrew = Math.min(slot.building.requiredCrew ?? 1, this.behemoth.crew);
+  }
+
+  placeBuilding(buildingId: string, gridX: number, gridY: number, rotation: number): BuildingSlot | null {
+    const def = this.findBuildingDef(buildingId);
+    if (!def || !canPlaceBuilding(this.behemoth.buildingSlots, def.id, gridX, gridY, rotation)) return null;
+    const slot = makeBuildingSlot(this.newBuildingSlotId(), def, { gridX, gridY, rotation });
+    this.behemoth.buildingSlots.push(slot);
+    this.staffBuilding(slot);
+    this.enforceCrewCap();
+    return slot;
+  }
+
+  moveBuilding(slotId: string, gridX: number, gridY: number, rotation: number): boolean {
+    const slot = this.behemoth.buildingSlots.find((s) => s.id === slotId);
+    if (!slot?.building || !canPlaceBuilding(this.behemoth.buildingSlots, slot.building.id, gridX, gridY, rotation, slotId)) return false;
+    slot.gridX = gridX; slot.gridY = gridY; slot.rotation = ((rotation % 4) + 4) % 4;
+    return true;
+  }
+
+  /** Removes a building: its crew lose that home / workplace, anyone sheltering inside steps out, kits are lost. */
+  removeBuilding(slotId: string): boolean {
+    const i = this.behemoth.buildingSlots.findIndex((s) => s.id === slotId);
+    if (i < 0) return false;
+    this.behemoth.buildingSlots.splice(i, 1);
+    for (const a of this.crewAgents) {
+      if (a.hiddenInSlotId === slotId) { a.hiddenInSlotId = null; a.status = 'wandering'; }
+      if (a.targetSlotId === slotId) a.targetSlotId = null;
+    }
+    this.enforceCrewCap();
+    return true;
+  }
+
+  /** HUD: swap the building type in place (keeps the anchor if the new shape fits there, else the nearest free spot). */
+  setBuildingType(slotId: string, buildingId: string | null): boolean {
+    if (!buildingId) return this.removeBuilding(slotId);
+    const slot = this.behemoth.buildingSlots.find((s) => s.id === slotId);
+    const def = this.findBuildingDef(buildingId);
+    if (!slot || !def) return false;
+    let spot: { gridX: number; gridY: number; rotation: number } | null = null;
+    for (let k = 0; k < 4 && !spot; k++) {
+      const rot = (slot.rotation + k) % 4;
+      if (canPlaceBuilding(this.behemoth.buildingSlots, def.id, slot.gridX, slot.gridY, rot, slotId)) spot = { gridX: slot.gridX, gridY: slot.gridY, rotation: rot };
+    }
+    spot ??= findFreeSpot(this.behemoth.buildingSlots, def.id, slot.gridX, slot.gridY, slotId);
+    if (!spot) return false;
+    const fresh = makeBuildingSlot(slot.id, def, spot, slot.utilities.map((u) => u?.type ?? null));
+    const kept = slot.utilities;
+    Object.assign(slot, fresh);
+    if (fresh.utilities.length) slot.utilities = fresh.utilities.map((u, i) => kept[i] ?? u);
+    this.enforceCrewCap();
+    this.staffBuilding(slot);
+    return true;
+  }
+
+  getDeckLayout(): DeckLayoutEntry[] {
+    return this.behemoth.buildingSlots.filter((s) => s.building).map((s) => ({
+      buildingId: s.building!.id, gridX: s.gridX, gridY: s.gridY, rotation: s.rotation,
+      ...(s.utilities.some((u) => u) ? { utilities: s.utilities.map((u) => u?.type ?? null) } : {}),
+    }));
+  }
+
+  /** Rebuilds the deck from a saved layout (or the default deck); crew are re-staffed from scratch. */
+  applyDeckLayout(layout: DeckLayoutEntry[] | null | undefined) {
+    const slots: BuildingSlot[] = [];
+    if (layout && layout.length) {
+      for (const e of layout) {
+        const def = this.findBuildingDef(e.buildingId);
+        if (!def) continue;
+        // Layouts saved on an older grid: keep the building, at the nearest spot that fits
+        const spot = canPlaceBuilding(slots, def.id, e.gridX, e.gridY, e.rotation) ? e : findFreeSpot(slots, def.id, e.gridX, e.gridY);
+        if (spot) slots.push(makeBuildingSlot(`bld_${slots.length}`, def, spot, e.utilities));
+      }
+    } else {
+      for (const d of DEFAULT_DECK_BUILDINGS) {
+        const def = this.findBuildingDef(d.buildingId);
+        const spot = def ? findFreeSpot(slots, def.id, d.col, d.row) : null;
+        if (def && spot) slots.push(makeBuildingSlot(`bld_${slots.length}`, def, spot));
+      }
+    }
+    this.behemoth.buildingSlots = slots;
+    for (const a of this.crewAgents) {
+      a.assignedHousingSlotId = null; a.assignedJobSlotId = null;
+      if (a.status === 'hidden') a.status = 'wandering';
+      a.hiddenInSlotId = null; a.targetSlotId = null;
+    }
+    for (const a of this.crewAgents) initialAssignment(a, this.crewAgents, slots);
+    this.enforceCrewCap();
+  }
+
+  /* ---------- Roster edits ---------- */
+
+  /** Kept for callers of the Dec 4 API: on = engage (spends kit charges), off = stand down. */
+  setCrewEngaged(ids: string[], engaged: boolean) {
+    if (engaged) this.engageCrew(ids); else this.standDownCrew(ids);
+  }
+
+  assignCrewMemberTo(agentId: string, role: 'housing' | 'job', slotId: string | null): boolean {
+    return assignCrewMember(this.behemoth, this.crewAgents, agentId, role, slotId);
+  }
+
+  autoAssignCrew(role: 'housing' | 'job') {
+    autoAssign(this.behemoth, this.crewAgents, role);
+  }
+
+  /** Takes a crew member out of both their housing and their workplace. */
+  unassignCrewMember(agentId: string) {
+    assignCrewMember(this.behemoth, this.crewAgents, agentId, 'housing', null);
+    assignCrewMember(this.behemoth, this.crewAgents, agentId, 'job', null);
+  }
+
+  /** New species weights: stored in the crew config and applied to the current crew (names follow species). */
+  setCrewSpeciesMix(mix: Partial<Record<CrewSpecies, number>>) {
+    this.behemoth.crewConfig = { ...this.behemoth.crewConfig, speciesMix: mix };
+    applySpeciesMix(this.crewAgents, mix);
+    const baseHp = this.behemoth.crewMemberHp || CREW_HP;
+    for (const a of this.crewAgents) { const max = crewMaxHp(a, baseHp); a.hp = Math.min(max, a.hp * (max / Math.max(1, a.maxHp))); a.maxHp = max; }
+  }
+
 
   updateCrewConfig(partial: Partial<CrewSimulationConfig>) {
     this.behemoth.crewConfig = {
@@ -2147,16 +2410,10 @@ export class SimulationEngine {
     }
 
     if (target === 'crew') {
-      const crewHp = this.behemoth.crewMemberHp || CREW_HP;
-      // Crew damage builds up: one crewmember dies per crewMemberHp of accumulated damage (was: at least 1 per strike)
-      this.crewDamagePool += ev.damage;
-      const killed = Math.min(this.behemoth.crew, Math.floor(this.crewDamagePool / crewHp));
-      this.crewDamagePool -= killed * crewHp;
-      this.behemoth.crew -= killed;
-      this.stats.crewLost += killed;
+      // Individual crew health (Dec 2026): the strike hits the crew members on deck nearest to the attacker
+      const killed = this.damageCrewMembers(ev.damage, creature);
       this.behemoth.hullHitFlash = 0.4;
-      this.enforceCrewCap();
-      if (killed > 0) this.addLog(`${creature.name} struck the crew: ${killed} lost (${this.behemoth.crew}/${this.behemoth.maxCrew} remain).`, 'danger');
+      if (killed.length > 0) this.addLog(`${creature.name} struck the crew: ${killed.map((a) => a.name).join(', ')} lost (${this.behemoth.crew}/${this.behemoth.maxCrew} remain).`, 'danger');
       return;
     }
 
@@ -2174,19 +2431,7 @@ export class SimulationEngine {
     if (pick.kind === 'misc') {
       pick.slot.health = Math.max(0, pick.slot.health - ev.damage);
       // If crew are assigned inside this building, they suffer casualties based on damage
-      const crewHp = this.behemoth.crewMemberHp || CREW_HP;
-      if (pick.slot.assignedCrew > 0) {
-        const crewCasualties = Math.min(
-          pick.slot.assignedCrew,
-          Math.max(pick.slot.health <= 0 ? 1 : 0, Math.floor(ev.damage / (crewHp * 2)))
-        );
-        if (crewCasualties > 0) {
-          pick.slot.assignedCrew -= crewCasualties;
-          this.behemoth.crew = Math.max(0, this.behemoth.crew - crewCasualties);
-          this.stats.crewLost += crewCasualties;
-          this.addLog(`${crewCasualties} crew casualties inside ${pick.slot.building!.name}!`, 'danger');
-        }
-      }
+      this.buildingCrewCasualties(pick.slot, ev.damage);
       if (pick.slot.health <= 0) {
         this.stats.buildingsDestroyed++;
         this.addLog(`${pick.slot.building!.name} was DESTROYED by ${creature.name}!`, 'danger');
@@ -2377,19 +2622,7 @@ export class SimulationEngine {
     slot.health = Math.max(0, slot.health - damage);
     slot.hitFlashTimer = 0.6;
     this.stats.totalDamageTakenByBehemoth += damage;
-    const crewHp = this.behemoth.crewMemberHp || CREW_HP;
-    if (slot.assignedCrew > 0) {
-      const crewCasualties = Math.min(
-        slot.assignedCrew,
-        Math.max(slot.health <= 0 ? 1 : 0, Math.floor(damage / (crewHp * 2)))
-      );
-      if (crewCasualties > 0) {
-        slot.assignedCrew -= crewCasualties;
-        this.behemoth.crew = Math.max(0, this.behemoth.crew - crewCasualties);
-        this.stats.crewLost += crewCasualties;
-        this.addLog(`${crewCasualties} crew casualties inside ${slot.building!.name}!`, 'danger');
-      }
-    }
+    this.buildingCrewCasualties(slot, damage);
     if (slot.health <= 0) {
       this.stats.buildingsDestroyed++;
       return true;
@@ -2446,9 +2679,10 @@ export class SimulationEngine {
     );
   }
 
-  /** Ensures assigned crew in buildings never exceeds living crew per role (housing, job, service) */
+  /** Housing / job counts come from the crew roster; service counts (count-only) never exceed living crew. */
   enforceCrewCap() {
-    const roles: Array<'housing' | 'job' | 'service'> = ['housing', 'job', 'service'];
+    syncAssignedCounts(this.behemoth, this.crewAgents);
+    const roles: Array<'housing' | 'job' | 'service'> = ['service'];
     for (const role of roles) {
       const slotsInRole = this.behemoth.buildingSlots.filter(
         (b) => b.building && (b.building.crewRole || (b.building.category === 'housing' ? 'housing' : b.building.category === 'service' ? 'service' : 'job')) === role
@@ -2472,6 +2706,8 @@ export class SimulationEngine {
   assignCrewToBuilding(slotId: string, countOrDelta: number, isAbsolute: boolean = false) {
     const slot = this.behemoth.buildingSlots.find((s) => s.id === slotId);
     if (!slot || !slot.building) return;
+    // Housing / workplaces: move actual crew members (roster); services stay count-only
+    if (adjustSlotCrew(this.behemoth, this.crewAgents, slotId, countOrDelta, isAbsolute)) return;
 
     const role = slot.building.crewRole || (slot.building.category === 'housing' ? 'housing' : slot.building.category === 'service' ? 'service' : 'job');
     const currentAssigned = slot.assignedCrew || 0;
@@ -2512,26 +2748,14 @@ export class SimulationEngine {
     creature.damagePulseColor = '#f97316';
 
     if (ev.target === 'crew') {
-      const crewHp = this.behemoth.crewMemberHp || CREW_HP;
-      // Crew damage builds up: one crewmember dies per crewMemberHp of accumulated damage (was: at least 1 per strike)
-      this.crewDamagePool += ev.damage;
-      const killed = Math.min(this.behemoth.crew, Math.floor(this.crewDamagePool / crewHp));
-      this.crewDamagePool -= killed * crewHp;
-      this.behemoth.crew -= killed;
-      this.stats.crewLost += killed;
-      this.behemoth.hullHitFlash = 0.35;
-
-      // If targeted to a specific building slot, deduct from that building's assigned crew first
+      // Individual crew health: crew in the targeted building first, otherwise those on deck nearest the swarm
       if (ev.targetSlotId) {
         const bSlot = this.behemoth.buildingSlots.find((b) => b.id === ev.targetSlotId);
-        if (bSlot) {
-          bSlot.hitFlashTimer = 0.6;
-          if (bSlot.assignedCrew > 0) {
-            bSlot.assignedCrew = Math.max(0, bSlot.assignedCrew - killed);
-          }
-        }
+        if (bSlot) bSlot.hitFlashTimer = 0.6;
       }
-      this.enforceCrewCap();
+      const killed = this.damageCrewMembers(ev.damage, creature, ev.targetSlotId);
+      this.behemoth.hullHitFlash = 0.35;
+      if (killed.length > 0) this.addLog(`Crew lost to ${creature.name}: ${killed.map((a) => a.name).join(', ')}.`, 'danger');
       return;
     }
 
@@ -2541,6 +2765,7 @@ export class SimulationEngine {
       if (bSlot && bSlot.building && bSlot.health > 0) {
         bSlot.health = Math.max(0, bSlot.health - ev.damage);
         bSlot.hitFlashTimer = 0.6;
+        this.buildingCrewCasualties(bSlot, ev.damage);
         if (bSlot.health <= 0) {
           this.stats.buildingsDestroyed++;
           this.addLog(`${bSlot.building.name} was destroyed by swarm assault!`, 'danger');
@@ -2945,8 +3170,8 @@ export class SimulationEngine {
   }
 
   /**
-   * Energy beams and Chemical sprays: continuous damage per second during a burst (fireDuration), then
-   * cooldownDuration. The burst timer only runs while emitting.
+   * Energy beams and Chemical sprays: continuous damage per second during a burst (fireDuration), then the
+   * recharge (reloadTime). The burst timer only runs while emitting.
    * Ammo (GDD): Energy beams count ammo in seconds of fire (spent while emitting; the burst ends early when it runs
    * out). Chemical sprays still pay one ammo unit (ammoPerShot) per burst.
    */
@@ -2997,20 +3222,17 @@ export class SimulationEngine {
     if (slot.currentFireDuration >= (w.fireDuration || 3.0) || (timeAmmo && slot.currentAmmo <= 1e-6)) this.endContinuousBurst(slot, w);
   }
 
-  /** Ends a beam / spray burst: cooldown starts, the next burst pays ammo again (and may lock a new target). */
+  /** Ends a beam / spray burst: the mount recharges, the next burst pays ammo again (and may lock a new target). */
   endContinuousBurst(slot: WeaponSlot, w: WeaponDef) {
-    slot.isCoolingDown = true;
-    slot.cooldownDurationRemaining = w.cooldownDuration || 2.0;
+    const empty = isBeamWeapon(w) ? slot.currentAmmo <= 1e-6 : slot.currentAmmo < w.ammoPerShot;
     slot.currentFireDuration = 0;
     slot.isFiring = false;
     slot.beamActive = false;
     slot.burstAmmoPaid = false;
     slot.burstLock = null;
-    if (isBeamWeapon(w) ? slot.currentAmmo <= 1e-6 : slot.currentAmmo < w.ammoPerShot) {
-      slot.isReloading = true;
-      slot.reloadProgress = 0;
-      this.addLog(`[RECHARGE] Mount ${slot.id.toUpperCase()} (${w.name}): Charges depleted -> Recharging / Loading ${w.packName || w.ammoType} (${w.reloadTime}s)`, 'warn');
-    }
+    slot.isReloading = true;
+    slot.reloadProgress = 0;
+    this.addLog(`[RECHARGE] Mount ${slot.id.toUpperCase()} (${w.name}): ${empty ? 'Charges depleted' : 'Burst complete'} -> Recharging ${w.packName || w.ammoType} (${w.reloadTime}s)`, 'warn');
   }
 
   /** Energy beam: a line as wide as the barrel along the turret aim; damages only the first target it touches. */
@@ -3320,6 +3542,7 @@ export class SimulationEngine {
 
   reset() {
     this.crewDamagePool = 0;
+    this.behemoth.stormActive = false;
     // Reseed so every reset replays the same random sequence for identical inputs
     setSeed(getSeed());
     this.vesselCenter.x = 500;
@@ -3350,8 +3573,6 @@ export class SimulationEngine {
       slot.isReloading = false;
       slot.reloadProgress = 0;
       slot.cooldownRemaining = 0;
-      slot.isCoolingDown = false;
-      slot.cooldownDurationRemaining = 0;
       slot.currentFireDuration = 0;
       slot.isStunned = false;
       slot.stunTimer = 0;
@@ -3363,11 +3584,13 @@ export class SimulationEngine {
       b.stunTimer = 0;
       b.isOffline = false;
       b.assignedCrew = b.building ? (b.building.requiredCrew || 1) : 0;
+      b.utilities = b.utilities.map((u) => (u ? newUtility(u.type) : null));
     }
     this.behemoth.crew = this.behemoth.maxCrew;
     // Rebuild the crew from the fresh seed (they were created in the constructor from whatever the RNG held then,
     // which made seeded runs differ between runs in the same session)
-    this.crewAgents = syncCrewAgents([], this.behemoth.crew, this.behemoth.crewMemberHp || CREW_HP, this.vesselCenter, this.behemoth.buildingSlots);
+    this.crewAgents = syncCrewAgents([], this.behemoth.crew, this.behemoth.crewMemberHp || CREW_HP, this.vesselCenter, this.behemoth.buildingSlots, this.behemoth.crewConfig?.speciesMix);
+    syncAssignedCounts(this.behemoth, this.crewAgents);
     this.pdwShots = [];
     this.behemoth.engineHp = this.behemoth.maxEngineHp ?? DEFAULT_ENGINE_HP;
     this.behemoth.slowTimer = 0;

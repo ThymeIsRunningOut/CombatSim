@@ -42,7 +42,8 @@ export const TTKMatrix: React.FC<TTKMatrixProps> = ({
   getBehaviorTrees,
   deckPresets = [],
 }) => {
-  const [matrixMode, setMatrixMode] = useState<'simulated' | 'theoretical' | 'measured'>('simulated');
+  // The full TTK tab opens on Measured (the reference); the compact Tuning side panel has no Measured tab, so it keeps Sim
+  const [matrixMode, setMatrixMode] = useState<'simulated' | 'theoretical' | 'measured'>(isCompact ? 'simulated' : 'measured');
 
   // ---- Measured (headless) matrix: ground truth from the real simulation ----
   const trees = getBehaviorTrees?.();
@@ -302,7 +303,7 @@ export const TTKMatrix: React.FC<TTKMatrixProps> = ({
   if (isCompact) {
     // Compact Side-Panel Layout
     return (
-      <div className="h-full flex flex-col p-3 overflow-y-auto bg-[#070e1a] text-slate-100 font-mono select-none">
+      <div className="h-full flex flex-col p-3 overflow-y-auto bg-slate-950 text-slate-100 font-mono select-none">
         {/* Header */}
         <div className="mb-2 flex items-center justify-between pb-2 border-b border-slate-800">
           <div>
@@ -352,7 +353,7 @@ export const TTKMatrix: React.FC<TTKMatrixProps> = ({
               onClick={() => setMatrixMode('simulated')}
               className={`px-1.5 py-0.5 rounded font-bold transition-all ${
                 matrixMode === 'simulated'
-                  ? 'bg-cyan-500 text-slate-950 shadow-sm'
+                  ? 'g-tab-active'
                   : 'text-slate-400 hover:text-slate-200'
               }`}
               title="Includes diving, orbit arcs, and swarm evasion"
@@ -364,7 +365,7 @@ export const TTKMatrix: React.FC<TTKMatrixProps> = ({
               onClick={() => setMatrixMode('theoretical')}
               className={`px-1.5 py-0.5 rounded font-bold transition-all ${
                 matrixMode === 'theoretical'
-                  ? 'bg-cyan-500 text-slate-950 shadow-sm'
+                  ? 'g-tab-active'
                   : 'text-slate-400 hover:text-slate-200'
               }`}
               title="Stationary pure DPS benchmark"
@@ -540,12 +541,12 @@ export const TTKMatrix: React.FC<TTKMatrixProps> = ({
 
   // Full-View TTK Matrix Layout
   return (
-    <div className="h-full flex flex-col p-6 overflow-y-auto bg-[#070e1a]">
+    <div className="h-full flex flex-col p-6 overflow-y-auto bg-slate-950">
       {/* Header & Efficiency Controls */}
       <div className="mb-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-3">
-            <h2 className="text-xl font-bold font-mono text-slate-100 flex items-center gap-2">
+            <h2 className="text-lg font-semibold uppercase tracking-wider text-white flex items-center gap-2">
               WEAPON EFFICIENCY & TTK MATRIX
               <span className="text-xs px-2 py-0.5 rounded bg-cyan-950 text-cyan-400 border border-cyan-800">
                 BALANCING MAP
@@ -554,30 +555,6 @@ export const TTKMatrix: React.FC<TTKMatrixProps> = ({
 
             {/* Mode Switcher */}
             <div className="flex bg-slate-900/90 p-1 rounded-xl border border-slate-800 text-xs font-mono">
-              <button
-                type="button"
-                onClick={() => setMatrixMode('simulated')}
-                className={`px-3 py-1 rounded-lg font-bold flex items-center gap-1.5 transition-all ${
-                  matrixMode === 'simulated'
-                    ? 'bg-cyan-500 text-slate-950 shadow-md shadow-cyan-500/20'
-                    : 'text-slate-400 hover:text-slate-200'
-                }`}
-                title="Includes creature diving cycles, turret blind arcs, and evasive scatter"
-              >
-                <span>🤖 AI Behaviors & Exposure</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setMatrixMode('theoretical')}
-                className={`px-3 py-1 rounded-lg font-bold flex items-center gap-1.5 transition-all ${
-                  matrixMode === 'theoretical'
-                    ? 'bg-cyan-500 text-slate-950 shadow-md shadow-cyan-500/20'
-                    : 'text-slate-400 hover:text-slate-200'
-                }`}
-                title="Pure theoretical continuous fire benchmark"
-              >
-                <span>📐 Pure Benchmark</span>
-              </button>
               <button
                 type="button"
                 onClick={() => setMatrixMode('measured')}
@@ -590,6 +567,30 @@ export const TTKMatrix: React.FC<TTKMatrixProps> = ({
               >
                 <span>🧪 Measured</span>
                 {measured && !measuredFresh && <span className="text-[10px] text-amber-300">stale</span>}
+              </button>
+              <button
+                type="button"
+                onClick={() => setMatrixMode('simulated')}
+                className={`px-3 py-1 rounded-lg font-bold flex items-center gap-1.5 transition-all ${
+                  matrixMode === 'simulated'
+                    ? 'g-tab-active'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+                title="Includes creature diving cycles, turret blind arcs, and evasive scatter"
+              >
+                <span>🤖 AI Behaviors & Exposure</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setMatrixMode('theoretical')}
+                className={`px-3 py-1 rounded-lg font-bold flex items-center gap-1.5 transition-all ${
+                  matrixMode === 'theoretical'
+                    ? 'g-tab-active'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+                title="Pure theoretical continuous fire benchmark"
+              >
+                <span>📐 Pure Benchmark</span>
               </button>
             </div>
           </div>
@@ -610,7 +611,7 @@ export const TTKMatrix: React.FC<TTKMatrixProps> = ({
             <div className="flex bg-slate-950 p-0.5 rounded-lg border border-slate-800">
               {(['ratio', 'fixed'] as const).map((m) => (
                 <button key={m} type="button" onClick={() => setBand(m)}
-                  className={`px-2 py-0.5 rounded font-bold ${bandMode === m ? 'bg-cyan-500 text-slate-950' : 'text-slate-400 hover:text-slate-200'}`}
+                  className={`px-2 py-0.5 rounded font-bold ${bandMode === m ? 'g-tab-active' : 'text-slate-400 hover:text-slate-200'}`}
                   title={m === 'ratio' ? 'Judge each creature column against its fastest weapon' : 'Fixed seconds (cutoffs on the right)'}>
                   {m === 'ratio' ? 'Ratio bands' : 'Fixed bands'}
                 </button>

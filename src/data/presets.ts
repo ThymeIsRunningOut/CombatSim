@@ -9,7 +9,10 @@ export const DEFAULT_CREW_CONFIG: CrewSimulationConfig = {
   "damageAmount": 20,
   "pdwDamage": 5,
   "pdwRange": 192.3,
-  "pdwFireRate": 1.5
+  "pdwFireRate": 1.5,
+  "speciesMix": {
+    "human": 1
+  }
 };
 
 export const DEFAULT_WEAPONS: WeaponDef[] = [
@@ -21,7 +24,6 @@ export const DEFAULT_WEAPONS: WeaponDef[] = [
     "dps": 30,
     "fireRate": 6.5,
     "fireDuration": 14,
-    "cooldownDuration": 3,
     "projectileSpeed": 1000,
     "trajectory": "Line",
     "aoe": 0,
@@ -29,7 +31,6 @@ export const DEFAULT_WEAPONS: WeaponDef[] = [
     "turnSpeed": 360,
     "duration": 0.05,
     "pushback": 0,
-    "cooldown": 0.1538,
     "ammoType": "Kinetic Shells",
     "ammoCapacity": 300,
     "packName": "Standard Ammunition Pack",
@@ -39,7 +40,6 @@ export const DEFAULT_WEAPONS: WeaponDef[] = [
     "powerDraw": 60,
     "color": "#f59e0b",
     "distance": 1200,
-    "detectionRange": 1200,
     "spreadDeg": 2,
     "shootingArea": 2
   },
@@ -51,7 +51,6 @@ export const DEFAULT_WEAPONS: WeaponDef[] = [
     "dps": 100,
     "fireRate": 0.6,
     "fireDuration": 6,
-    "cooldownDuration": 8,
     "projectileSpeed": 1000,
     "trajectory": "Line",
     "aoe": 0,
@@ -59,7 +58,6 @@ export const DEFAULT_WEAPONS: WeaponDef[] = [
     "turnSpeed": 60,
     "duration": 0.8,
     "pushback": 0,
-    "cooldown": 1.67,
     "ammoType": "Energy Cells",
     "ammoCapacity": 72,
     "packName": "Battery Block",
@@ -69,7 +67,6 @@ export const DEFAULT_WEAPONS: WeaponDef[] = [
     "powerDraw": 220,
     "color": "#a855f7",
     "distance": 1200,
-    "detectionRange": 1200,
     "spreadDeg": 0,
     "shootingArea": 10,
     "pierceCount": 1
@@ -82,7 +79,6 @@ export const DEFAULT_WEAPONS: WeaponDef[] = [
     "dps": 50,
     "fireRate": 1,
     "fireDuration": 5,
-    "cooldownDuration": 3,
     "projectileSpeed": 300,
     "trajectory": "Arch",
     "aoe": 60,
@@ -91,7 +87,6 @@ export const DEFAULT_WEAPONS: WeaponDef[] = [
     "turnSpeed": 10,
     "duration": 0.6,
     "pushback": 100,
-    "cooldown": 1,
     "ammoType": "Kinetic Shells",
     "ammoCapacity": 30,
     "packName": "Explosive Charges",
@@ -101,7 +96,6 @@ export const DEFAULT_WEAPONS: WeaponDef[] = [
     "powerDraw": 85,
     "color": "#ef4444",
     "distance": 1200,
-    "detectionRange": 1200,
     "spreadDeg": 2,
     "shootingArea": 2
   }
@@ -583,7 +577,7 @@ export const DEFAULT_BUILDINGS: BuildingDef[] = [
     "powerDraw": 35,
     "color": "#0284c7",
     "requiredCrew": 0,
-    "maxCrew": 20
+    "maxCrew": 30
   },
   {
     "id": "crew_mess_hall",

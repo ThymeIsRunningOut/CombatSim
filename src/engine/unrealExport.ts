@@ -1,3 +1,4 @@
+import { slotFootprintPos } from './deckGrid';
 import { SIDE_MOUNT_LATERAL_FRAC, AFT_MOUNT_LATERAL_FRAC } from './navigation';
 import { WeaponDef, CreatureDef, BuildingDef, BehemothState, CrewSimulationConfig } from '../types/combat';
 import {
@@ -64,8 +65,9 @@ export interface UnrealEngineExportPackage {
     }>;
     buildingPadSockets: Array<{
       id: string;
-      row: 'misc_a' | 'misc_b';
-      slotIndex: number;
+      gridX: number;
+      gridY: number;
+      rotation: number;
       relativeLocationUU: { x: number; y: number; z: number };
       equippedBuildingId: string | null;
     }>;
@@ -120,8 +122,6 @@ export interface UnrealEngineExportPackage {
       fireRate: number;
       distanceMeters: number;      // 0 = infinite
       distanceUU: number;
-      detectionRangeMeters: number;
-      detectionRangeUU: number;
       coneRadiusUU: number;        // UE "Cone Radius": radius 1 m from the muzzle
       coneHalfAngleDegrees: number;
       shootingAreaUU: number;      // barrel radius
@@ -136,7 +136,6 @@ export interface UnrealEngineExportPackage {
     };
     operational: {
       fireDurationSec: number;
-      cooldownDurationSec: number;
       reloadTimeSec: number;
       powerDrawKW: number;
       ammoType: string;
@@ -191,14 +190,15 @@ export function generateUnrealEnginePackage(
 
   // Convert building sockets to Unreal Units
   const buildingSockets = (behemoth?.buildingSlots || []).map((slot) => {
-    // 4 slots per row, normalized along deck length
-    const normX = (slot.slotIndex + 0.5) / 4.0;
-    const relXUU = (normX - 0.5) * (BEHEMOTH_LENGTH_UNREAL * 0.75);
-    const relYUU = slot.row === 'misc_a' ? -BEHEMOTH_BEAM_UNREAL * 0.22 : BEHEMOTH_BEAM_UNREAL * 0.22;
+    // Deck build grid: footprint centroid, as a fraction of the sim footprint scaled to the UE hull
+    const p = slotFootprintPos(slot, 1, 1);
+    const relXUU = p.x * BEHEMOTH_LENGTH_UNREAL;
+    const relYUU = p.y * BEHEMOTH_BEAM_UNREAL;
     return {
       id: slot.id,
-      row: slot.row,
-      slotIndex: slot.slotIndex,
+      gridX: slot.gridX,
+      gridY: slot.gridY,
+      rotation: slot.rotation,
       relativeLocationUU: { x: Math.round(relXUU), y: Math.round(relYUU), z: 200 },
       equippedBuildingId: slot.building ? slot.building.id : null,
     };
@@ -305,8 +305,6 @@ export function generateUnrealEnginePackage(
           fireRate: w.fireRate,
           distanceMeters: Math.round(w.distance || 0),
           distanceUU: Math.round((w.distance || 0) * UNREAL_UNITS_PER_METER),
-          detectionRangeMeters: Math.round(w.detectionRange || 0),
-          detectionRangeUU: Math.round((w.detectionRange || 0) * UNREAL_UNITS_PER_METER),
           coneRadiusUU: Math.round((w.coneRadius || 0) * UNREAL_UNITS_PER_METER),
           coneHalfAngleDegrees: Number(coneHalfAngleDeg(w).toFixed(1)),
           shootingAreaUU: Math.round((w.shootingArea ?? 2) * UNREAL_UNITS_PER_METER),
@@ -321,7 +319,6 @@ export function generateUnrealEnginePackage(
         },
         operational: {
           fireDurationSec: w.fireDuration,
-          cooldownDurationSec: w.cooldownDuration,
           reloadTimeSec: w.reloadTime,
           powerDrawKW: w.powerDraw,
           ammoType: w.ammoType,

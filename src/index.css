@@ -2,14 +2,208 @@
 @tailwind components;
 @tailwind utilities;
 
+/*
+ * Game UI look — matched to the in-game Building pop-up (Dec 2026).
+ * Tokens live in tailwind.config.js (GAME_* scales); the classes below are the shared building blocks
+ * used by src/components/ui/Game.tsx and directly in the workstations.
+ */
+:root {
+  --g-void: #070B1A;
+  --g-panel: rgba(13, 22, 36, 0.95);
+  --g-card: #132137;
+  --g-frame: #154557;
+  --g-cyan: #0FAFC1;
+  --g-cyan-line: rgba(15, 175, 193, 0.3);
+  --g-gold: #D6A019;
+  --g-purple: #A64DFF;
+  --g-green: #2FC372;
+  --g-crimson: #982340;
+  --g-muted: #8AB5C7;
+  --g-chamfer: 6px;
+}
+
 @layer base {
   body {
-    background-color: #050b14;
-    color: #f8fafc;
-    font-family: 'Outfit', sans-serif;
+    background-color: var(--g-void);
+    color: #EEF5F9;
+    font-family: 'Oxanium', ui-sans-serif, system-ui, sans-serif;
   }
 
-  code, pre, .font-mono {
-    font-family: 'JetBrains Mono', monospace;
+  .font-mono {
+    font-variant-numeric: tabular-nums;
   }
+
+  code, pre, .font-code {
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+  }
+
+  /* Square, thin game scrollbars */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: #1F5767 transparent;
+  }
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: #184656; border: 1px solid rgba(15, 175, 193, 0.3); }
+  ::-webkit-scrollbar-thumb:hover { background: #1F6273; }
+  ::-webkit-scrollbar-corner { background: transparent; }
+
+  input[type='range'] { accent-color: var(--g-cyan); }
+  input[type='checkbox'], input[type='radio'] { accent-color: var(--g-cyan); }
+  select, input, textarea { border-radius: 0; }
+}
+
+@layer components {
+  /* Window / panel: navy fill, 2px dark frame, 1px cyan hairline inside */
+  .g-panel {
+    background: var(--g-panel);
+    border: 1px solid var(--g-cyan-line);
+    box-shadow: 0 0 0 2px rgba(13, 22, 36, 0.95), 0 10px 30px rgba(0, 0, 0, 0.45);
+  }
+  .g-panel-flat {
+    background: var(--g-panel);
+    border: 1px solid var(--g-cyan-line);
+  }
+
+  /* Title bar: dark-to-teal gradient with an inset hairline; uppercase centred title */
+  .g-titlebar {
+    position: relative;
+    background: linear-gradient(90deg, #0B121F 0%, #042936 100%);
+    box-shadow: inset 0 0 0 3px rgba(11, 18, 31, 0.9), inset 0 0 0 4px var(--g-cyan-line);
+    color: #fff;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    font-weight: 600;
+  }
+  .g-close {
+    display: inline-flex; align-items: center; justify-content: center;
+    background: var(--g-frame);
+    box-shadow: inset 0 0 0 1px var(--g-cyan-line);
+    color: #fff;
+  }
+  .g-close:hover { background: #1B5A70; }
+
+  /* Section header: short dash, uppercase label, hairline rule; second rule with a bright tab underneath */
+  .g-section {
+    display: flex; align-items: center; gap: 6px;
+    color: var(--g-muted);
+    text-transform: uppercase; letter-spacing: 0.06em;
+    font-size: 11px; font-weight: 500; line-height: 1;
+  }
+  .g-section::before { content: ''; width: 8px; height: 1px; background: #76A2CC; flex: none; }
+  .g-section::after { content: ''; flex: 1 1 auto; height: 1px; background: linear-gradient(90deg, #76A2CC, #3B5166); }
+  .g-section-rule {
+    height: 1px;
+    background: linear-gradient(90deg, #2D728C, #3B5166);
+    position: relative;
+  }
+  .g-section-rule::before { content: ''; position: absolute; left: 0; top: 0; width: 18px; height: 3px; background: #2D728C; }
+  .g-section-utility { color: var(--g-purple); }
+  .g-section-utility::before, .g-section-utility::after { background: linear-gradient(90deg, #A64DFF, rgba(166, 77, 255, 0.5)); }
+
+  /* Section body: teal wash fading to the right */
+  .g-wash {
+    background: linear-gradient(90deg, rgba(25, 104, 132, 0.45), rgba(42, 101, 128, 0.11));
+  }
+  .g-card {
+    background: rgba(19, 33, 55, 0.85);
+  }
+
+  /* Hatched strip header (ASSIGN CREW / ASSIGN DRONES) */
+  .g-strip {
+    text-transform: uppercase; letter-spacing: 0.04em; font-weight: 600;
+    background-image: repeating-linear-gradient(-45deg, rgba(15, 175, 193, 0.12) 0 2px, transparent 2px 7px),
+                      linear-gradient(90deg, rgba(5, 40, 53, 1), rgba(5, 40, 53, 0.69));
+    color: var(--g-cyan);
+  }
+  .g-strip-gold {
+    background-image: repeating-linear-gradient(-45deg, rgba(214, 160, 25, 0.14) 0 2px, transparent 2px 7px),
+                      linear-gradient(90deg, rgba(53, 40, 14, 0.5), rgba(53, 47, 14, 0.2));
+    color: var(--g-gold);
+  }
+
+  /* Buttons: chamfered top-left + bottom-right, outlined in the accent colour */
+  .g-btn {
+    --g-accent: var(--g-cyan);
+    --g-btn-bg: rgba(5, 40, 53, 0.85);
+    position: relative;
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    color: var(--g-accent);
+    text-transform: uppercase; letter-spacing: 0.04em; font-weight: 600;
+    background:
+      linear-gradient(135deg, var(--g-accent) 0 calc(var(--g-chamfer) * 0.7072 + 0.5px), transparent 0) top left / var(--g-chamfer) var(--g-chamfer) no-repeat,
+      linear-gradient(-45deg, var(--g-accent) 0 calc(var(--g-chamfer) * 0.7072 + 0.5px), transparent 0) bottom right / var(--g-chamfer) var(--g-chamfer) no-repeat,
+      var(--g-btn-bg);
+    border: 1px solid var(--g-accent);
+    background-origin: border-box;
+    clip-path: polygon(var(--g-chamfer) 0, 100% 0, 100% calc(100% - var(--g-chamfer)), calc(100% - var(--g-chamfer)) 100%, 0 100%, 0 var(--g-chamfer));
+    transition: background-color 0.15s, color 0.15s, filter 0.15s;
+  }
+  .g-btn:hover:not(:disabled) { filter: brightness(1.25); }
+  .g-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+  .g-btn-gold { --g-accent: var(--g-gold); --g-btn-bg: rgba(53, 40, 14, 0.6); }
+  .g-btn-purple { --g-accent: var(--g-purple); --g-btn-bg: rgba(51, 19, 90, 0.5); }
+  .g-btn-green { --g-accent: var(--g-green); --g-btn-bg: rgba(13, 59, 35, 0.6); }
+  .g-btn-crimson { --g-accent: #E25A73; --g-btn-bg: rgba(62, 14, 26, 0.7); }
+  .g-btn.g-btn-solid { --g-btn-bg: var(--g-accent); color: #070B1A; }
+  .g-btn-muted { --g-accent: #5F8396; --g-btn-bg: rgba(13, 22, 36, 0.9); color: #A9C6D4; }
+
+  /* Tab toggles (navbar workstations, segmented controls) */
+  .g-tab {
+    color: var(--g-muted);
+    border: 1px solid transparent;
+    text-transform: uppercase; letter-spacing: 0.04em;
+  }
+  .g-tab:hover { color: #fff; background: rgba(15, 175, 193, 0.08); }
+  .g-tab-active {
+    color: #fff;
+    background: linear-gradient(90deg, rgba(25, 104, 132, 0.66), rgba(42, 101, 128, 0.25));
+    border-color: var(--g-cyan-line);
+    box-shadow: inset 0 -2px 0 var(--g-cyan);
+  }
+
+  /* Slot (empty "+" boxes, item slots): bevelled bottom-right corner */
+  .g-slot {
+    --g-accent: var(--g-cyan);
+    display: inline-flex; align-items: center; justify-content: center;
+    color: var(--g-accent);
+    border: 1px solid var(--g-accent);
+    background:
+      linear-gradient(-45deg, var(--g-accent) 0 calc(8px * 0.7072 + 0.5px), transparent 0) bottom right / 8px 8px no-repeat,
+      rgba(7, 11, 26, 0.6);
+    background-origin: border-box;
+    clip-path: polygon(0 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%);
+  }
+  .g-slot-gold { --g-accent: var(--g-gold); }
+  .g-slot-purple { --g-accent: var(--g-purple); }
+  .g-slot-empty { --g-accent: transparent; background: rgba(19, 33, 55, 0.7); clip-path: none; border-color: transparent; }
+  .g-slot-item {
+    border: 2px solid var(--g-blue, #0063D6);
+    background: linear-gradient(180deg, #001B41, #003E8A);
+  }
+
+  /* Stat bar card (INTEGRITY / PRODUCTIVITY / STORAGE) */
+  .g-bar-card {
+    background: rgba(19, 33, 55, 0.9);
+    padding: 4px 6px 5px;
+  }
+  .g-bar-track { height: 6px; background: rgba(59, 81, 102, 0.55); }
+  .g-bar-fill { height: 100%; background: var(--g-green); transition: width 0.2s linear; }
+
+  /* Inputs: deep field with hairline */
+  .g-input {
+    background: #070B1A;
+    border: 1px solid var(--g-cyan-line);
+    color: #fff;
+  }
+  .g-input:focus { outline: none; border-color: var(--g-cyan); }
+
+  /* Circular portrait (crew / creatures) */
+  .g-portrait {
+    border-radius: 9999px;
+    border: 2px solid #1F6273;
+    background: radial-gradient(circle, rgba(7, 11, 26, 0.7), #002D4E);
+    overflow: hidden;
+  }
+  .g-portrait-hostile { border-color: #DB533C; }
 }

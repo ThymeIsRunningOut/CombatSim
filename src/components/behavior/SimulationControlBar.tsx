@@ -50,7 +50,7 @@ export const SimulationControlBar: React.FC<SimulationControlBarProps> = ({
     : 0;
 
   return (
-    <div className="h-14 bg-[#081220] border-t border-slate-800 px-4 flex items-center justify-between font-mono text-xs select-none z-20">
+    <div className="h-14 bg-slate-900 border-t border-slate-800 px-4 flex items-center justify-between font-mono text-xs select-none z-20">
       {/* LEFT: Simulation Transport Controls */}
       <div className="flex items-center gap-3">
         {/* Play/Pause Button */}
