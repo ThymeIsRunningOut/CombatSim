@@ -12,6 +12,7 @@ import { BehemothHUD } from './components/BehemothHUD';
 import { TTKMatrix } from './components/TTKMatrix';
 import { BalancingPanel } from './components/BalancingPanel';
 import { HeadlessRunsPanel } from './components/HeadlessRunsPanel';
+import { CrewPdwPanel } from './components/CrewPdwPanel';
 import { BehaviorEditor } from './components/behavior/BehaviorEditor';
 import { CrewManagementModal } from './components/CrewManagementModal';
 import { DeckBuilderModal } from './components/DeckBuilderModal';
@@ -60,7 +61,7 @@ function migrateBuildingCategories(list: BuildingDef[]): BuildingDef[] {
 }
 
 export function App() {
-  const [currentMode, setMode] = useState<'tactical' | 'behavior' | 'ttk' | 'balancing'>('tactical');
+  const [currentMode, setMode] = useState<'tactical' | 'behavior' | 'ttk' | 'balancing' | 'pdw'>('tactical');
   const [isRunning, setIsRunning] = useState<boolean>(true);
   const [simSpeed, setSimSpeed] = useState<number>(1.0);
   const [savedNotification, setSavedNotification] = useState<string | null>(null);
@@ -827,6 +828,20 @@ export function App() {
             onSelectCreature={(c) => {
               setMode('balancing');
             }}
+          />
+        )}
+
+        {currentMode === 'pdw' && (
+          <CrewPdwPanel
+            weapons={weapons}
+            creatures={creatures}
+            buildings={buildings}
+            crewConfig={crewConfig}
+            setCrewConfig={setCrewConfig}
+            deckLayout={deckLayout}
+            hateMatrix={hateMatrix}
+            combatConfig={combatConfig}
+            getBehaviorTrees={() => Object.fromEntries(engineRef.current.behaviorTrees.entries())}
           />
         )}
 

@@ -1,8 +1,8 @@
 import React from 'react';
-import { Play, Pause, RotateCcw, Activity, ShieldAlert, Cpu, Crosshair, Download, Upload, Save, Check, BookOpen, CloudLightning } from 'lucide-react';
+import { Play, Pause, RotateCcw, Activity, ShieldAlert, Cpu, Crosshair, Download, Upload, Save, Check, BookOpen, CloudLightning, Users } from 'lucide-react';
 import { downloadDocumentation } from '../utils/documentation';
 
-type Mode = 'tactical' | 'behavior' | 'ttk' | 'balancing';
+type Mode = 'tactical' | 'behavior' | 'ttk' | 'balancing' | 'pdw';
 
 interface NavbarProps {
   currentMode: Mode;
@@ -27,6 +27,7 @@ const MODES: Array<{ id: Mode; title: string; long: string; short: string; Icon:
   { id: 'behavior', title: 'Behavior AI Editor', long: 'Behavior Editor', short: 'AI Tree', Icon: Activity },
   { id: 'balancing', title: 'Stat Sliders & Tuning', long: 'Stat Tuning', short: 'Tuning', Icon: Cpu },
   { id: 'ttk', title: 'Time-To-Kill (TTK) Matrix', long: 'TTK Matrix', short: 'TTK', Icon: ShieldAlert },
+  { id: 'pdw', title: 'Crew PDW balancing: armed crew vs on-deck creatures', long: 'Crew PDW', short: 'PDW', Icon: Users },
 ];
 
 export const Navbar: React.FC<NavbarProps> = ({

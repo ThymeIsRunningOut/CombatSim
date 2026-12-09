@@ -4,7 +4,8 @@
  */
 import { SimulationEngine } from './simulation';
 import { knotsSpeedToPxPerSec } from './measurements';
-import { WeaponDef, CreatureDef, HateMatrix, CombatConfig } from '../types/combat';
+import { WeaponDef, CreatureDef, HateMatrix, CombatConfig, BuildingDef, CrewSimulationConfig } from '../types/combat';
+import { DeckLayoutEntry } from './deckGrid';
 import { CreatureBehaviorTree } from '../types/behavior';
 
 export interface HeadlessSetup {
@@ -13,6 +14,10 @@ export interface HeadlessSetup {
   behaviorTrees?: Record<string, CreatureBehaviorTree>;
   hateMatrix?: HateMatrix;
   combatConfig?: CombatConfig;
+  /** Crew runs: the live crew config (PDW stats), building catalog and deck layout (default deck when missing). */
+  crewConfig?: CrewSimulationConfig;
+  buildings?: BuildingDef[];
+  deckLayout?: DeckLayoutEntry[] | null;
 }
 
 export interface HeadlessRunOptions {
@@ -34,6 +39,11 @@ export interface HeadlessRunOptions {
   simulateCrew?: boolean;
   /** Swarms: spawn this tier of the creature (CreatureDef.swarmTiers) instead of the default encounter. */
   swarmTierId?: string;
+  /** Crew size (default: the ship's default crew). */
+  crewTotal?: number;
+  /** Arm this many crew when combat starts (Personal Defence Kit in every utility slot; crew who can't reach a kit
+   *  stay unarmed). Undefined = nobody is engaged. */
+  armedCrew?: number;
 }
 
 export type HeadlessOutcome = 'killed' | 'escaped' | 'timeout';
@@ -55,6 +65,8 @@ export interface HeadlessRunResult {
   peakPowerDraw: number;
   gridTrips: number;
   ammoUsed: number;
+  crewArmed: number;         // crew actually engaged (armedCrew runs)
+  armedLost: number;         // of those, killed or snatched
 }
 
 const DT = 1 / 60;
@@ -68,8 +80,26 @@ export function runHeadless(setup: HeadlessSetup, opts: HeadlessRunOptions): Hea
   if (setup.behaviorTrees) for (const [k, t] of Object.entries(setup.behaviorTrees)) e.behaviorTrees.set(k, t);
   if (setup.hateMatrix) e.setHateMatrix(setup.hateMatrix);
   if (setup.combatConfig) e.setCombatConfig(setup.combatConfig);
+  if (setup.crewConfig) e.updateCrewConfig(setup.crewConfig);
+  if (setup.buildings?.length) e.setBuildingCatalog(setup.buildings);
+  if (opts.crewTotal) { e.behemoth.maxCrew = opts.crewTotal; e.behemoth.crew = opts.crewTotal; }
   e.setSimulationSeed(opts.seed); // reseeds and resets
+  if (setup.deckLayout?.length) e.applyDeckLayout(setup.deckLayout);
   e.applyDeckLoadout(opts.slots, setup.weapons);
+  // Armed crew: everyone housed / employed where possible, a kit in every utility slot, the first N with kit access
+  const armedTarget = opts.armedCrew ?? 0;
+  let armCandidates: string[] = [];
+  if (armedTarget > 0) {
+    e.autoAssignCrew('housing');
+    e.autoAssignCrew('job');
+    for (const s of e.behemoth.buildingSlots) {
+      if (!s.utilities?.length) continue;
+      s.utilities = s.utilities.map(() => null);
+      for (let k = 0; k < s.utilities.length; k++) e.addUtility(s.id, 'pdk', k);
+    }
+    armCandidates = e.crewAgents.filter((a) => e.findKitFor(a)).map((a) => a.id).slice(0, armedTarget);
+  }
+  let armedIds: string[] = [];
   e.crewSimEnabled = opts.simulateCrew ?? true;
   e.behemoth.dangerousEvent = null; // headless / Measured runs never have a dangerous event (storm: crew test only)
   const hull0 = e.behemoth.maxHullHp = 1e9;
@@ -107,6 +137,10 @@ export function runHeadless(setup: HeadlessSetup, opts: HeadlessRunOptions): Hea
       e.vesselCenter.y += Math.sin(h) * sailPx;
     }
     e.tick(DT);
+    if (armCandidates.length && !armedIds.length && e.behemoth.inCombat) {
+      e.engageCrew(armCandidates);
+      armedIds = armCandidates.filter((id) => e.crewAgents.some((a) => a.id === id && a.engaged));
+    }
     if (opts.keepDeckAlive) {
       for (const b of e.behemoth.buildingSlots) b.health = b.maxHealth;
       for (const w of e.behemoth.slots) w.health = w.maxHealth;
@@ -141,6 +175,8 @@ export function runHeadless(setup: HeadlessSetup, opts: HeadlessRunOptions): Hea
     peakPowerDraw: Math.round(e.stats.peakPowerDraw),
     gridTrips: trips,
     ammoUsed: ammo,
+    crewArmed: armedIds.length,
+    armedLost: armedIds.filter((id) => !e.crewAgents.some((a) => a.id === id)).length,
   };
 }
 
