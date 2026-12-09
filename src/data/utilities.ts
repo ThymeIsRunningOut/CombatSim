@@ -22,7 +22,7 @@ export const UTILITY_DEFS: Record<UtilityType, UtilityDef> = {
     id: 'pdk',
     name: 'Personal Defence Kit',
     short: 'PDK',
-    charges: 30,
+    charges: 10,
     description: 'Arms crew who live or work here. One charge per crew member per combat when you engage them. Removing the kit voids its charges.',
   },
 };

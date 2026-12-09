@@ -38,6 +38,7 @@ export const STAT_HELP: Record<string, string> = {
   'creature.quantity': 'Units in the creature. 1 = a single creature; more = a swarm. With waves, units per wave.',
   'creature.waveCount': 'Swarms only: how many waves of units the encounter has. The encounter is won when the last wave dies.',
   'creature.waveTriggerPct': 'Swarms only: the next wave flies in when the current one is down to this share alive. Higher = waves overlap more and more units are in the air.',
+  'creature.swarmTiers': 'Swarms only: smaller encounters of the same swarm, spawned from the tier buttons next to it on the spawn bar. A tier changes only the units per wave (same waves, HP per unit, damage and behaviour). The last row names the default encounter (Entity Quantity).',
   'creature.crowdDispersion': 'Swarms only: spacing between units (m). Wider spacing puts fewer units in one blast or beam line.',
   'creature.underwaterInterval': 'How long the creature stays submerged in its dive cycle (s). Submerged creatures take 65% less damage.',
   'creature.surfaceInterval': 'How long it stays at the surface between dives (s).',
@@ -108,5 +109,6 @@ export const STAT_HELP: Record<string, string> = {
   'crew.damageAmount': 'Damage of one deck strike on a crewmember (crew have 20 HP).',
   'crew.pdwDamage': 'Damage of one crew rifle (PDW) shot. Only armed crew shoot: engaged crew who spent a Personal Defence Kit charge. Counts as a Physical hit (Armor Class applies, minimum 1).',
   'crew.pdwRange': 'How far crew PDWs reach (m).',
+  'crew.dangerousEventOverridesCombat': 'Storm vs combat. On: during a storm every crew member with housing shelters there, even armed crew in combat. Off: armed crew keep fighting; unarmed crew with housing shelter. Crew without housing run around the deck either way.',
   'crew.pdwFireRate': 'PDW shots per second per armed crew member (engaged with a Personal Defence Kit charge).',
 };

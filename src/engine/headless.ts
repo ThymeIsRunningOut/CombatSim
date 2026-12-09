@@ -32,6 +32,8 @@ export interface HeadlessRunOptions {
   /** Simulate crew (default true). false = weapons vs creature only: crew are static targets, never engage or fire
    *  PDWs, never shelter or get snatched (Measured TTK runs; also several times faster). */
   simulateCrew?: boolean;
+  /** Swarms: spawn this tier of the creature (CreatureDef.swarmTiers) instead of the default encounter. */
+  swarmTierId?: string;
 }
 
 export type HeadlessOutcome = 'killed' | 'escaped' | 'timeout';
@@ -69,9 +71,10 @@ export function runHeadless(setup: HeadlessSetup, opts: HeadlessRunOptions): Hea
   e.setSimulationSeed(opts.seed); // reseeds and resets
   e.applyDeckLoadout(opts.slots, setup.weapons);
   e.crewSimEnabled = opts.simulateCrew ?? true;
+  e.behemoth.dangerousEvent = null; // headless / Measured runs never have a dangerous event (storm: crew test only)
   const hull0 = e.behemoth.maxHullHp = 1e9;
   e.behemoth.hullHp = hull0; // never sink: measure damage over the whole engagement
-  e.spawnCreature(opts.creatureId, true);
+  e.spawnCreature(opts.creatureId, true, undefined, opts.swarmTierId);
   const target = e.creatures[0];
   const maxHp = target ? target.maxHp + target.maxPhysicalArmor : 1;
 

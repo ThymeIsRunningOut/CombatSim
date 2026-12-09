@@ -115,11 +115,15 @@ export function tickCrewSimulation(
   creatureDefs: Map<string, CreatureDef>,
   vesselCenter: { x: number; y: number; width: number; height: number },
   dt: number,
-  underwaterDamageReduction = 0.65 // CombatConfig: PDW hits on submerged creatures are reduced like turret hits
+  underwaterDamageReduction = 0.65, // CombatConfig: PDW hits on submerged creatures are reduced like turret hits
+  /** Engine's per-unit damage path for swarm hits (`applyDamageToCreature`): the shot hits the bat nearest the aim
+   *  point, which can die, so waves trigger and the flock scatters. Without it swarms take pool damage (old behaviour). */
+  applySwarmHit?: (creature: CreatureRuntimeInstance, rawDamage: number, hitX: number, hitY: number) => void
 ): CrewSimulationResult {
   const config = behemoth.crewConfig;
   const inCombat = !!behemoth.inCombat;
-  const inStorm = !!behemoth.stormActive; // dangerous event: housed crew always shelter (beats attacking)
+  const inStorm = !!behemoth.dangerousEvent; // a dangerous event is on (storm): housed crew shelter, unhoused run around
+  const eventOverridesCombat = !!config.dangerousEventOverridesCombat; // Tuning: armed crew shelter too (default Off)
   const heading = behemoth.heading || 0;
   const logs: CrewSimulationResult['logs'] = [];
   const pdwShots: CrewPdwShot[] = [];
@@ -222,7 +226,8 @@ export function tickCrewSimulation(
   };
 
   // Identify active airborne/deck-threatening creatures with local coordinates
-  const deckThreats: { creature: CreatureRuntimeInstance; localPos: { x: number; y: number } }[] = [];
+  // batLocals: a swarm's live bats in ship-local space (armed crew measure PDW range to the nearest bat, not the flock's centre)
+  const deckThreats: { creature: CreatureRuntimeInstance; localPos: { x: number; y: number }; batLocals?: { x: number; y: number }[] }[] = [];
   for (const c of creatures) {
     if (c.hp <= 0) continue;
     const def = creatureDefs.get(c.defId);
@@ -236,7 +241,10 @@ export function tickCrewSimulation(
     const isAttackingDeck = tg.has('crew') || tg.has('buildings');
 
     if (onDeckProximity || isAttackingDeck) {
-      deckThreats.push({ creature: c, localPos });
+      const batLocals = c.isSwarm && c.swarmEntities?.length
+        ? c.swarmEntities.filter((ent) => ent.hp > 0).map((ent) => worldToDeckLocal(ent.x, ent.y, vesselCenter, heading))
+        : undefined;
+      deckThreats.push({ creature: c, localPos, batLocals });
     }
   }
 
@@ -332,9 +340,10 @@ export function tickCrewSimulation(
       }
     };
 
-    if (inStorm && ownHousing) {
-      // ---- 1b. Storm: anyone with living housing shelters there, even engaged crew in combat (the kit charge is
-      //      kept; they come back out to fight if the storm ends first). Same 75% shelter as in combat ----
+    if (inStorm && ownHousing && !(agent.engaged && inCombat && !eventOverridesCombat)) {
+      // ---- 1b. Storm (dangerous event): crew with living housing shelter there. Armed crew in combat keep fighting
+      //      unless "Dangerous event overrides combat" is on (then they shelter, keep their charge, and come back out
+      //      to fight if the storm ends first). Same 75% shelter as in combat ----
       if (agent.status === 'hidden' && agent.hiddenInSlotId === ownHousing.id) continue;
       if (agent.status === 'hidden') stepOut(); // was in another building: leave it first
       agent.status = 'hidden';
@@ -344,32 +353,35 @@ export function tickCrewSimulation(
       agent.vx = 0;
       agent.vy = 0;
       continue;
-    } else if (!inCombat) {
-      // ---- 2. No combat: everyone wanders the deck (shelterers step back out) ----
-      if (agent.status === 'hidden') {
-        if (inStorm) logs.push({ text: `Housing destroyed! ${agent.name || 'A crewmember'} is forced out into the storm!`, type: 'danger' });
-        stepOut();
-      }
+    } else if (!inCombat && !inStorm) {
+      // ---- 2. Calm (no combat, no dangerous event): everyone wanders the deck (shelterers step back out) ----
+      if (agent.status === 'hidden') stepOut();
       if (agent.status !== 'idle') agent.status = 'wandering';
-    } else if (agent.engaged) {
+    } else if (agent.engaged && inCombat) {
       // ---- 3. Armed with a Personal Defence Kit charge and engaged: out on deck, attacking creatures ----
       // Attacking takes priority over sheltering: leave the shelter and drop any walk home
       if (agent.status === 'hidden') stepOut();
       if (agent.status !== 'attacking') { agent.targetSlotId = null; agent.wanderTimer = 0; }
       agent.status = 'attacking';
       if (deckThreats.length > 0) {
-        // Nearest creature hunting the ship (any attack target: hull rammers too)
-        let closestThreatItem: { creature: CreatureRuntimeInstance; localPos: { x: number; y: number } } | null = null;
+        // Nearest creature hunting the ship (any attack target: hull rammers too). Swarms: distance to the nearest live
+        // bat (range, closing in and kiting use that bat), not to the flock's centre
+        let closestThreatItem: (typeof deckThreats)[number] | null = null;
+        let closestPoint: { x: number; y: number } | null = null;
         let closestDist = Infinity;
         for (const threatItem of deckThreats) {
-          const d = distance(agent.x, agent.y, threatItem.localPos.x, threatItem.localPos.y);
-          if (d < closestDist) {
-            closestDist = d;
-            closestThreatItem = threatItem;
+          const points = threatItem.batLocals?.length ? threatItem.batLocals : [threatItem.localPos];
+          for (const pt of points) {
+            const d = distance(agent.x, agent.y, pt.x, pt.y);
+            if (d < closestDist) {
+              closestDist = d;
+              closestThreatItem = threatItem;
+              closestPoint = pt;
+            }
           }
         }
 
-        if (closestThreatItem) {
+        if (closestThreatItem && closestPoint) {
           const closestThreat = closestThreatItem.creature;
           agent.targetCreatureId = closestThreat.id;
           agent.attackCooldown -= dt;
@@ -379,8 +391,8 @@ export function tickCrewSimulation(
             // Out of range: close in, toward the deck point nearest the creature
             chasingThreat = true;
             agent.targetSlotId = null;
-            const tx = Math.max(minX + 2, Math.min(maxX - 2, closestThreatItem.localPos.x));
-            const ty = Math.max(minY + 2, Math.min(maxY - 2, closestThreatItem.localPos.y));
+            const tx = Math.max(minX + 2, Math.min(maxX - 2, closestPoint.x));
+            const ty = Math.max(minY + 2, Math.min(maxY - 2, closestPoint.y));
             if (distance(agent.x, agent.y, tx, ty) > 4) {
               const rad = (angleBetween(agent.x, agent.y, tx, ty) * Math.PI) / 180;
               const sp = 32 * mods.moveSpeed;
@@ -401,21 +413,7 @@ export function tickCrewSimulation(
                 if (closestThreat.barrierCharges <= 0) { closestThreat.barrierCharges = 0; closestThreat.invulnerableTimer = 0; }
               }
             } else if (def) {
-              const underwater = closestThreat.underwater ? 1 - Math.max(0, Math.min(1, underwaterDamageReduction)) : 1;
-              const dmgResult = calculateDamageAgainstCreature(
-                'Physical',
-                config.pdwDamage * mods.pdwDamage * underwater,
-                closestThreat.physicalArmor,
-                closestThreat.armorClass,
-                closestThreat.energyResistance
-              );
-
-              if (closestThreat.physicalArmor > 0) {
-                closestThreat.physicalArmor = Math.max(0, closestThreat.physicalArmor - dmgResult.armorDamage);
-              }
-              closestThreat.hp = Math.max(0, closestThreat.hp - dmgResult.hpDamage);
-
-              // Add visual PDW tracer in world space
+              // Shooter position (world space) for the hit and the tracer
               const agentWorld = deckLocalToWorld(agent.x, agent.y, vesselCenter, heading);
               // Aim point: the nearest live bat of a swarm, otherwise a spot on the creature's body
               let aimX = closestThreat.x, aimY = closestThreat.y;
@@ -431,6 +429,26 @@ export function tickCrewSimulation(
                 aimX += (random() - 0.5) * 2 * r;
                 aimY += (random() - 0.5) * 2 * r;
               }
+              if (closestThreat.isSwarm && closestThreat.swarmEntities?.length && applySwarmHit) {
+                // Swarms: the shot hits the bat it aims at, through the engine's per-bat path (underwater, AC and the
+                // minimum 1 are applied there; the bat dies at 0 HP, so later waves trigger)
+                applySwarmHit(closestThreat, config.pdwDamage * mods.pdwDamage, aimX, aimY);
+              } else {
+                const underwater = closestThreat.underwater ? 1 - Math.max(0, Math.min(1, underwaterDamageReduction)) : 1;
+                const dmgResult = calculateDamageAgainstCreature(
+                  'Physical',
+                  config.pdwDamage * mods.pdwDamage * underwater,
+                  closestThreat.physicalArmor,
+                  closestThreat.armorClass,
+                  closestThreat.energyResistance
+                );
+
+                if (closestThreat.physicalArmor > 0) {
+                  closestThreat.physicalArmor = Math.max(0, closestThreat.physicalArmor - dmgResult.armorDamage);
+                }
+                closestThreat.hp = Math.max(0, closestThreat.hp - dmgResult.hpDamage);
+              }
+              // Visual PDW tracer in world space
               pdwShots.push({
                 id: `pdw_${Date.now()}_${random()}`,
                 sourceX: agentWorld.x,
@@ -449,14 +467,14 @@ export function tickCrewSimulation(
 
           // If threat gets dangerously close (< 30px), evasively kite away while keeping fire
           if (closestDist < 30) {
-            const fleeAngle = angleBetween(closestThreatItem.localPos.x, closestThreatItem.localPos.y, agent.x, agent.y);
+            const fleeAngle = angleBetween(closestPoint.x, closestPoint.y, agent.x, agent.y);
             const rad = (fleeAngle * Math.PI) / 180;
             agent.vx += Math.cos(rad) * 45 * dt;
             agent.vy += Math.sin(rad) * 45 * dt;
           }
         }
       }
-    } else if (ownHousing) {
+    } else if (ownHousing && inCombat) {
       // ---- 4. Housed: vanish into own quarters the moment combat starts, for the whole fight
       //      (75% less damage; only hurt through the building) ----
       if (agent.status === 'hidden' && agent.hiddenInSlotId === ownHousing.id) continue;
@@ -467,7 +485,8 @@ export function tickCrewSimulation(
       agent.vy = 0;
       continue;
     } else {
-      // ---- 5. Unhoused (or their housing is gone): run around the deck, away from creatures close by ----
+      // ---- 5. Unhoused (or their housing is gone), in combat or a dangerous event: run around the deck, away from
+      //      creatures close by (armed crew in a calm storm too) ----
       if (agent.status === 'hidden') {
         stepOut();
         logs.push({ text: `Housing destroyed! ${agent.name || 'A crewmember'} is forced out onto the deck!`, type: 'danger' });

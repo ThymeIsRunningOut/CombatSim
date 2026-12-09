@@ -35,7 +35,7 @@ interface TacticalCanvasProps {
   creatures?: CreatureDef[];
   weapons?: WeaponDef[];
   buildings?: BuildingDef[];
-  onSpawnCreature?: (creatureId: string, addAlongside?: boolean) => void;
+  onSpawnCreature?: (creatureId: string, addAlongside?: boolean, swarmTierId?: string) => void;
   onSetCreatureAggression?: (creatureInstanceId: string, value: number) => void;
   onToggleCreatureFlying?: (creatureId: string) => void;
   onOpenCrewManagement?: () => void;
@@ -257,14 +257,37 @@ export const TacticalCanvas: React.FC<TacticalCanvasProps> = ({
 
     let animationFrameId: number;
 
+    // Storm look (Dec 8 2026, visual only): grey tint over the water + sparse rain streaks in screen space, blended in /
+    // out over STORM_FADE_S so it doesn't pop. Follows engine.behemoth.dangerousEvent === 'storm'.
+    const STORM_FADE_S = 3;
+    const RAIN_STREAKS = 140;
+    const rainSeeds: Array<{ x: number; y: number; v: number }> = [];
+    {
+      let rs = 1717;
+      const rnd = () => ((rs = (rs * 16807) % 2147483647) / 2147483647);
+      for (let i = 0; i < RAIN_STREAKS; i++) rainSeeds.push({ x: rnd(), y: rnd(), v: 0.8 + rnd() * 0.4 });
+    }
+    let stormMix = 0;
+    let lastStormT = performance.now() / 1000;
+
     const render = () => {
       if (view3DRef.current) { animationFrameId = requestAnimationFrame(render); return; } // 3D view is drawing
       const width = canvas.width;
       const height = canvas.height;
+      const tNow = performance.now() / 1000;
+      const stormDt = Math.min(0.1, Math.max(0, tNow - lastStormT));
+      lastStormT = tNow;
+      const stormTarget = engine.behemoth.dangerousEvent === 'storm' ? 1 : 0;
+      stormMix += Math.sign(stormTarget - stormMix) * Math.min(Math.abs(stormTarget - stormMix), stormDt / STORM_FADE_S);
 
       // 1. Clear background & oceanic radar grid
       ctx.fillStyle = '#040914';
       ctx.fillRect(0, 0, width, height);
+      if (stormMix > 0.01) {
+        // Storm: grey tint over the water, under everything drawn on it
+        ctx.fillStyle = `rgba(120, 136, 146, ${0.14 * stormMix})`;
+        ctx.fillRect(0, 0, width, height);
+      }
 
       // Camera Tracking & Snap-Lerp
       const bX = engine.vesselCenter.x;
@@ -1983,6 +2006,24 @@ export const TacticalCanvas: React.FC<TacticalCanvasProps> = ({
 
       ctx.restore(); // End Camera Transform
 
+      if (stormMix > 0.01) {
+        // Storm: sparse rain streaks over the view (screen space, slight wind slant)
+        ctx.save();
+        ctx.strokeStyle = `rgba(200, 214, 222, ${0.28 * stormMix})`;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        const len = Math.max(10, height * 0.018);
+        const slant = 0.25;
+        for (const d of rainSeeds) {
+          const y = ((((d.y + tNow * 0.9 * d.v) % 1) + 1) % 1) * (height + len) - len;
+          const x = ((((d.x + (y / height) * slant * 0.1) % 1) + 1) % 1) * width;
+          ctx.moveTo(x, y);
+          ctx.lineTo(x - len * slant, y + len);
+        }
+        ctx.stroke();
+        ctx.restore();
+      }
+
       animationFrameId = requestAnimationFrame(render);
     };
 
@@ -2503,13 +2544,28 @@ export const TacticalCanvas: React.FC<TacticalCanvasProps> = ({
                           ? 'bg-rose-500 text-slate-950 shadow-md shadow-rose-500/30'
                           : 'hover:bg-slate-800 text-slate-300'
                       }`}
-                      title={`Spawn single ${c.name} to attack the Behemoth`}
+                      title={`Spawn single ${c.name}${c.swarmTierName ? ` (${c.swarmTierName})` : ''} to attack the Behemoth`}
                     >
                       {creaturePortrait(c.id)
                         ? <GamePortrait src={creaturePortrait(c.id)!} alt={c.name} size={20} hostile contain imgStyle={creaturePortraitFraming(c.id)} />
                         : <span className="w-2 h-2 rounded-full" style={{ backgroundColor: c.iconColor }} />}
                       <span>{c.name}</span>
                     </button>
+                    {/* Swarm tiers: smaller / earlier encounters of the same swarm (units per wave from the tier) */}
+                    {c.quantity > 1 && (c.swarmTiers ?? []).map((t) => (
+                      <button
+                        key={t.id}
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onSpawnCreature(c.id, false, t.id);
+                        }}
+                        className="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold border border-slate-700 text-slate-300 hover:bg-slate-800 transition-all whitespace-nowrap"
+                        title={`Spawn ${c.name} as a ${t.name}: ${t.waveCount ?? c.waveCount ?? 1} × ${t.quantity} units`}
+                      >
+                        {t.name}
+                      </button>
+                    ))}
                     <button
                       type="button"
                       onClick={(e) => {
@@ -2563,10 +2619,10 @@ export const TacticalCanvas: React.FC<TacticalCanvasProps> = ({
           >
             {engine.behemoth.inCombat ? 'Combat' : 'Calm'}
           </span>
-          {engine.behemoth.stormActive && (
+          {engine.behemoth.dangerousEvent === 'storm' && (
             <span
               className="ml-1 text-[10px] font-mono font-bold px-1.5 py-0.2 uppercase border text-violet-300 bg-violet-950/80 border-violet-500/40"
-              title="Storm: every crew member with housing shelters there, even armed crew in combat."
+              title="Storm: crew with housing shelter there, crew without housing run around the deck. Armed crew in combat: see Tuning → Crew → Dangerous Events."
             >
               Storm
             </span>

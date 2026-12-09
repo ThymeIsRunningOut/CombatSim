@@ -575,12 +575,12 @@ export function App() {
   };
 
   const handleToggleStorm = () => {
-    engineRef.current.setStorm(!engineRef.current.behemoth.stormActive);
+    engineRef.current.setStorm(engineRef.current.behemoth.dangerousEvent !== 'storm');
     setTickCounter((prev) => prev + 1);
   };
 
-  const handleSpawnCreature = (creatureId: string, addAlongside: boolean = false) => {
-    engineRef.current.spawnCreature(creatureId, !addAlongside);
+  const handleSpawnCreature = (creatureId: string, addAlongside: boolean = false, swarmTierId?: string) => {
+    engineRef.current.spawnCreature(creatureId, !addAlongside, undefined, swarmTierId);
     setTickCounter((prev) => prev + 1);
   };
 
@@ -759,7 +759,7 @@ export function App() {
         simSpeed={simSpeed}
         setSimSpeed={setSimSpeed}
         onReset={handleReset}
-        stormActive={!!engineRef.current.behemoth.stormActive}
+        stormActive={engineRef.current.behemoth.dangerousEvent === 'storm'}
         onToggleStorm={handleToggleStorm}
         onSaveToProjectFile={handleSaveToProjectFile}
         onExportConfigFile={handleExportConfigFile}

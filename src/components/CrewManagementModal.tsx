@@ -220,8 +220,9 @@ export const CrewManagementModal: React.FC<{
     });
   };
 
+  const engageBlocked = engine.engageBlockedReason(); // storm + "Dangerous event overrides combat" on
   const engage = (ids: string[]) => {
-    if (!ids.length) return;
+    if (!ids.length || engageBlocked) return;
     const r = engine.engageCrew(ids);
     const parts = [`${r.engaged} armed and engaged`];
     if (r.noKit) parts.push(`${r.noKit} without a kit`);
@@ -356,8 +357,9 @@ export const CrewManagementModal: React.FC<{
             <button
               type="button"
               onClick={() => (allEngaged ? standDown(crew.map((a) => a.id)) : engage(crew.map((a) => a.id)))}
-              className={`g-btn ${allEngaged ? 'g-btn-solid g-btn-crimson' : 'g-btn-crimson'} px-1.5 py-1 text-[10px] [--g-chamfer:4px]`}
-              title={allEngaged ? 'Stand down everyone here' : 'Engage everyone here (each spends a kit charge from their workplace or housing)'}
+              disabled={!allEngaged && !!engageBlocked}
+              className={`g-btn ${allEngaged ? 'g-btn-solid g-btn-crimson' : 'g-btn-crimson'} px-1.5 py-1 text-[10px] [--g-chamfer:4px] disabled:opacity-40 disabled:cursor-not-allowed`}
+              title={allEngaged ? 'Stand down everyone here' : engageBlocked ?? 'Engage everyone here (each spends a kit charge from their workplace or housing)'}
             >
               <Swords className="w-3.5 h-3.5" />
             </button>
@@ -517,7 +519,7 @@ export const CrewManagementModal: React.FC<{
         {a.engaged ? (
           <GameButton size="md" accent="muted" onClick={() => standDown([a.id])}><Swords className="w-4 h-4" /> Stand down</GameButton>
         ) : (
-          <GameButton size="md" accent="crimson" solid disabled={!kit} onClick={() => engage([a.id])} title={kit ? 'Spend one kit charge and fight creatures on deck until this combat ends' : 'Needs a Personal Defence Kit in their workplace or housing'}>
+          <GameButton size="md" accent="crimson" solid disabled={!kit || !!engageBlocked} onClick={() => engage([a.id])} title={engageBlocked ?? (kit ? 'Spend one kit charge and fight creatures on deck until this combat ends' : 'Needs a Personal Defence Kit in their workplace or housing')}>
             <Swords className="w-4 h-4" /> Engage in combat
           </GameButton>
         )}
@@ -658,7 +660,7 @@ export const CrewManagementModal: React.FC<{
                 {filterActive ? <>Filtered group: <span className="text-white font-mono">{group.length}</span></> : <>Whole crew: <span className="text-white font-mono">{group.length}</span></>}
                 <span className="text-slate-500"> · {group.filter((a) => a.engaged).length} armed · {group.filter((a) => !a.engaged && engine.findKitFor(a)).length} could arm</span>
               </span>
-              <GameButton size="xs" accent="crimson" solid onClick={() => engage(group.map((a) => a.id))} disabled={group.length === 0} title="Each crew member spends one kit charge from their workplace (or housing)">
+              <GameButton size="xs" accent="crimson" solid onClick={() => engage(group.map((a) => a.id))} disabled={group.length === 0 || !!engageBlocked} title={engageBlocked ?? 'Each crew member spends one kit charge from their workplace (or housing)'}>
                 <Swords className="w-3 h-3" /> Engage in combat
               </GameButton>
               <GameButton size="xs" accent="muted" onClick={() => standDown(group.map((a) => a.id))} disabled={group.length === 0}>Stand down</GameButton>

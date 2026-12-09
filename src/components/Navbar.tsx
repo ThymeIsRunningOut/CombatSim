@@ -172,7 +172,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               onClick={onToggleStorm}
               title={stormActive
                 ? 'End the storm: sheltering crew come back out'
-                : 'Start a storm (dangerous event): every crew member with housing shelters there, even armed crew in combat'}
+                : 'Start a storm (dangerous event, crew test only): crew with housing shelter there, crew without housing run around the deck'}
               className={`g-btn px-2 sm:px-2.5 py-1 sm:py-1.5 text-xs ${stormActive ? 'g-btn-purple g-btn-solid animate-pulse' : 'g-btn-purple'}`}
             >
               <CloudLightning className="w-3.5 h-3.5 sm:w-4 sm:h-4 flex-shrink-0" />

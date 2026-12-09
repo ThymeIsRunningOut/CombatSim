@@ -7,7 +7,7 @@ export const DEFAULT_CREW_CONFIG: CrewSimulationConfig = {
   "hurtHiddenChance": 0.15,
   "damageFrequency": 1,
   "damageAmount": 20,
-  "pdwDamage": 5,
+  "pdwDamage": 2,
   "pdwRange": 192.3,
   "pdwFireRate": 1.5,
   "speciesMix": {
@@ -232,7 +232,20 @@ export const DEFAULT_CREATURES: CreatureDef[] = [
     "aggressionStart": 80,
     "waveCount": 3,
     "waveTriggerPct": 0.5,
-    "crewAttackInterval": 120
+    "crewAttackInterval": 120,
+    "swarmTierName": "Dread Swarm",
+    "swarmTiers": [
+      {
+        "id": "lesser",
+        "name": "Lesser Swarm",
+        "quantity": 35
+      },
+      {
+        "id": "greater",
+        "name": "Greater Swarm",
+        "quantity": 75
+      }
+    ]
   },
   {
     "id": "aetherfin",

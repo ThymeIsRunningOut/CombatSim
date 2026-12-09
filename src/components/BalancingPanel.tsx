@@ -116,7 +116,7 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
     );
   };
 
-  const updateCrewConfig = (key: keyof CrewSimulationConfig, value: number) => {
+  const updateCrewConfig = (key: keyof CrewSimulationConfig, value: number | boolean) => {
     if (setCrewConfig) {
       setCrewConfig((prev) => ({
         ...prev,
@@ -1318,6 +1318,34 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
                     onChange={(e) => updateCreature('waveTriggerPct', Number(e.target.value))} className="w-full accent-cyan-400" />
                 </div>
 
+                {/* Swarm tiers: smaller / earlier encounters of the same swarm (spawn bar buttons); only units per wave differ */}
+                {selectedCreature.quantity > 1 && (
+                  <div>
+                    <div className="flex justify-between text-xs font-mono mb-2">
+                      <span className="text-slate-300">Swarm tiers (units per wave)<StatHelp k="creature.swarmTiers" /></span>
+                      <span className="text-slate-500">{selectedCreature.waveCount ?? 1} waves each</span>
+                    </div>
+                    <div className="flex flex-col gap-1.5 text-xs font-mono">
+                      {(selectedCreature.swarmTiers ?? []).map((t, i) => (
+                        <div key={t.id} className="flex items-center gap-2">
+                          <input type="text" value={t.name}
+                            onChange={(e) => updateCreature('swarmTiers', (selectedCreature.swarmTiers ?? []).map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))}
+                            className="flex-1 min-w-0 bg-slate-900 border border-slate-700 px-1.5 py-0.5 text-slate-200" />
+                          <input type="number" min="2" max="300" step="1" value={t.quantity}
+                            onChange={(e) => updateCreature('swarmTiers', (selectedCreature.swarmTiers ?? []).map((x, j) => (j === i ? { ...x, quantity: Math.max(2, Number(e.target.value) || 2) } : x)))}
+                            className="w-16 bg-slate-900 border border-slate-700 px-1.5 py-0.5 text-cyan-400 font-bold text-right" />
+                        </div>
+                      ))}
+                      <div className="flex items-center gap-2">
+                        <input type="text" value={selectedCreature.swarmTierName ?? ''} placeholder="Default tier name"
+                          onChange={(e) => updateCreature('swarmTierName', e.target.value || undefined)}
+                          className="flex-1 min-w-0 bg-slate-900 border border-slate-700 px-1.5 py-0.5 text-slate-200" />
+                        <span className="w-16 text-right text-slate-400" title="Default encounter: Entity Quantity above">{selectedCreature.quantity}</span>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
                 {/* Swarm Crowd Dispersion Parameter (Positioned in 2nd column next to Entity Quantity) */}
                 <div className={`transition-all duration-200 ${selectedCreature.quantity > 1 ? 'opacity-100' : 'opacity-35 pointer-events-none select-none'}`}>
                   <div className="flex justify-between text-xs font-mono mb-2 items-center">
@@ -2467,6 +2495,22 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
                   Shots per second per armed crew member (engaged with a Personal Defence Kit charge).
                 </div>
               </div>
+            </div>
+          </div>
+
+          {/* 4. Dangerous events (storm) */}
+          <div className="bg-slate-900/40 border border-slate-800/80 rounded-xl p-4 flex flex-col gap-3">
+            <div className="flex items-center gap-2 text-sm font-mono font-bold text-violet-300">
+              <span>4. DANGEROUS EVENTS (STORM)</span>
+            </div>
+            <label className="flex items-center gap-2 text-xs font-mono text-slate-300">
+              <input type="checkbox" className="accent-violet-400" checked={!!crewConfig.dangerousEventOverridesCombat}
+                onChange={(e) => updateCrewConfig('dangerousEventOverridesCombat', e.target.checked)} />
+              <span>Dangerous event overrides combat</span>
+              <StatHelp k="crew.dangerousEventOverridesCombat" />
+            </label>
+            <div className="text-[10px] text-slate-500 font-mono">
+              During a storm, crew with housing shelter there. On: armed crew shelter too (they keep their kit charge and come back out if the storm ends mid-fight). Off: armed crew keep fighting; only unarmed crew shelter. Crew without housing run around the deck either way.
             </div>
           </div>
         </div>

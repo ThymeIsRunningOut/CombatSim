@@ -32,6 +32,14 @@ const VEILFANG_VISUAL_SCALE = 1.2; // drawn bigger than the sim collision radius
 
 const SKY_COLOR = '#8fcde6'; // slightly more saturated sky blue (also the fog colour)
 
+// ---- Storm look (Dec 8 2026; visual only, follows engine.behemoth.dangerousEvent === 'storm') ------
+const STORM_SKY_COLOR = '#8a9ba5'; // greyer sky / fog
+const FOG_NEAR_M = 2500, FOG_FAR_M = 9000; // clear weather
+const STORM_FOG_NEAR_M = 700, STORM_FOG_FAR_M = 4200; // thicker mist
+const STORM_CLOUD_TINT = '#a3adb4'; // clouds darken
+const STORM_FADE_S = 3; // seconds to blend in / out
+const RAIN_DROPS = 2600;
+
 const M = (px: number) => pxToMeters(px);
 
 /**
@@ -180,8 +188,12 @@ export const Tactical3DView: React.FC<Props> = ({ engine, selectedCreatureId, se
     host.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(SKY_COLOR);
-    scene.fog = new THREE.Fog(SKY_COLOR, 2500, 9000);
+    const skyClear = new THREE.Color(SKY_COLOR);
+    const skyStorm = new THREE.Color(STORM_SKY_COLOR);
+    const skyNow = new THREE.Color(SKY_COLOR);
+    scene.background = skyNow;
+    const fog = new THREE.Fog(skyNow, FOG_NEAR_M, FOG_FAR_M);
+    scene.fog = fog;
 
     const camera = new THREE.PerspectiveCamera(45, host.clientWidth / host.clientHeight, 5, 20000);
     const controls = new OrbitControls(camera, renderer.domElement);
@@ -191,7 +203,8 @@ export const Tactical3DView: React.FC<Props> = ({ engine, selectedCreatureId, se
     controls.minDistance = 120;
     controls.maxDistance = 6000;
 
-    scene.add(new THREE.HemisphereLight('#e4f3ff', '#1b3a40', 1.1));
+    const hemi = new THREE.HemisphereLight('#e4f3ff', '#1b3a40', 1.1);
+    scene.add(hemi);
     const sun = new THREE.DirectionalLight('#ffffff', 1.7);
     sun.position.set(0.6, 1.4, 0.35);
     scene.add(sun);
@@ -221,6 +234,30 @@ export const Tactical3DView: React.FC<Props> = ({ engine, selectedCreatureId, se
       }
     }
     const CLOUD_WIND = new THREE.Vector2(6, 2.5); // m/s
+    const cloudClear = new THREE.Color('#ffffff');
+    const cloudStorm = new THREE.Color(STORM_CLOUD_TINT);
+
+    // Rain: simple streaks in a unit box around the camera target, scaled with the camera distance so they read the
+    // same at any zoom. Visual only; fades in / out with the storm.
+    const rainPos = new Float32Array(RAIN_DROPS * 6);
+    const rainSeed: Array<{ x: number; z: number; y: number; v: number }> = [];
+    {
+      let rs = 4242;
+      const rnd = () => ((rs = (rs * 16807) % 2147483647) / 2147483647);
+      for (let i = 0; i < RAIN_DROPS; i++) rainSeed.push({ x: rnd() * 2 - 1, z: rnd() * 2 - 1, y: rnd(), v: 0.85 + rnd() * 0.3 });
+    }
+    const rainGeo = new THREE.BufferGeometry();
+    rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPos, 3));
+    const rainMat = new THREE.LineBasicMaterial({ color: '#d7e2e8', transparent: true, opacity: 0, depthWrite: false, fog: false });
+    const rain = new THREE.LineSegments(rainGeo, rainMat);
+    rain.frustumCulled = false;
+    rain.visible = false;
+    rain.renderOrder = 5;
+    scene.add(rain);
+    const RAIN_HEIGHT = 1.1, RAIN_LEN = 0.035, RAIN_SPEED = 0.9; // unit-box units (× scale), per second
+    const RAIN_SLANT = new THREE.Vector2(0.12, 0.05); // wind drift per unit of fall
+    let stormMix = 0;
+    let lastFrameT = performance.now() / 1000;
 
     const seabed = new THREE.Mesh(new THREE.PlaneGeometry(40000, 40000), new THREE.MeshBasicMaterial({ color: '#1f6e74' }));
     seabed.rotation.x = -Math.PI / 2;
@@ -719,6 +756,37 @@ export const Tactical3DView: React.FC<Props> = ({ engine, selectedCreatureId, se
       seabed.position.z = water.position.z;
       // clouds: world-fixed (plus wind drift), each wrapped into the field square around the camera target
       const tNow = performance.now() / 1000;
+
+      // Storm look: blend sky / fog / light / clouds toward the storm values, rain streaks around the view
+      const frameDt = Math.min(0.1, Math.max(0, tNow - lastFrameT));
+      lastFrameT = tNow;
+      const stormTarget = b.dangerousEvent === 'storm' ? 1 : 0;
+      stormMix += Math.sign(stormTarget - stormMix) * Math.min(Math.abs(stormTarget - stormMix), frameDt / STORM_FADE_S);
+      skyNow.copy(skyClear).lerp(skyStorm, stormMix); // scene.background holds this object
+      fog.color.copy(skyNow); // THREE.Fog keeps its own copy
+      fog.near = FOG_NEAR_M + (STORM_FOG_NEAR_M - FOG_NEAR_M) * stormMix;
+      fog.far = FOG_FAR_M + (STORM_FOG_FAR_M - FOG_FAR_M) * stormMix;
+      hemi.intensity = 1.1 - 0.3 * stormMix;
+      sun.intensity = 1.7 - 0.7 * stormMix;
+      cloudMat.color.copy(cloudClear).lerp(cloudStorm, stormMix);
+      rain.visible = stormMix > 0.01;
+      if (rain.visible) {
+        rainMat.opacity = 0.55 * stormMix;
+        const dist = camera.position.distanceTo(controls.target);
+        rain.scale.setScalar(Math.max(150, dist * 0.75));
+        rain.position.copy(controls.target);
+        for (let i = 0; i < RAIN_DROPS; i++) {
+          const d = rainSeed[i];
+          let y = (((d.y - tNow * RAIN_SPEED * d.v) % 1) + 1) % 1; // 0..1, falling and wrapping
+          const fall = 1 - y;
+          const x = d.x + RAIN_SLANT.x * fall, z = d.z + RAIN_SLANT.y * fall;
+          y *= RAIN_HEIGHT;
+          const o = i * 6;
+          rainPos[o] = x; rainPos[o + 1] = y + RAIN_LEN; rainPos[o + 2] = z;
+          rainPos[o + 3] = x + RAIN_SLANT.x * RAIN_LEN; rainPos[o + 4] = y; rainPos[o + 5] = z + RAIN_SLANT.y * RAIN_LEN;
+        }
+        rainGeo.attributes.position.needsUpdate = true;
+      }
       const half = CLOUD_FIELD_M / 2;
       const wrap = (v: number) => ((((v + half) % CLOUD_FIELD_M) + CLOUD_FIELD_M) % CLOUD_FIELD_M) - half;
       for (const cl of clouds) {

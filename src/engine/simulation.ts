@@ -14,6 +14,7 @@ import {
   CrewSimulationConfig,
   HateMatrix,
   CombatConfig,
+  DangerousEventType,
 } from '../types/combat';
 import {
   DEFAULT_COMBAT_CONFIG, BEHEMOTH_ID, hates, hatesIds, aggressionStateFor, creatureAttackTargets, CRUISE_SPEED_KTS, OVERDRIVE_SPEED_KTS, AGGRESSION_DEFAULTS, HP_LOSS_TRIGGER, HP_LOSS_AGGRESSION_MUL, AGGRESSION_PER_DAMAGE_PCT, RETREAT_HOLD_FRACTION,
@@ -282,7 +283,7 @@ export class SimulationEngine {
       maxCrew: DEFAULT_CREW,
       crewMemberHp: CREW_HP,
       inCombat: false,
-      stormActive: false,
+      dangerousEvent: null,
       crewConfig: { ...DEFAULT_CREW_CONFIG },
       heading: 0,
       speed: 0,
@@ -315,9 +316,13 @@ export class SimulationEngine {
     );
   }
 
-  spawnCreature(defId: string, replaceExisting: boolean = true, customPosition?: { x: number; y: number }) {
+  spawnCreature(defId: string, replaceExisting: boolean = true, customPosition?: { x: number; y: number }, swarmTierId?: string) {
     const def = this.creatureDefs.get(defId);
     if (!def) return;
+    // Swarm tier (smaller / earlier encounter of the same creature): only units per wave and wave count change
+    const tier = swarmTierId ? def.swarmTiers?.find((t) => t.id === swarmTierId) : undefined;
+    const quantity = tier ? Math.max(2, Math.round(tier.quantity)) : def.quantity;
+    const waveSetting = tier?.waveCount ?? def.waveCount ?? 1;
 
     if (replaceExisting) {
       this.creatures = [];
@@ -343,14 +348,14 @@ export class SimulationEngine {
     const initialVx = Math.cos(initialRad) * initialSpeed;
     const initialVy = Math.sin(initialRad) * initialSpeed;
 
-    const isSwarm = def.quantity > 1;
-    const waves = isSwarm ? Math.max(1, Math.round(def.waveCount ?? 1)) : 1;
+    const isSwarm = quantity > 1;
+    const waves = isSwarm ? Math.max(1, Math.round(waveSetting)) : 1;
     const swarmEntities = [];
     if (isSwarm) {
       const dispersionScale = (def.crowdDispersion ?? CROWD_DISPERSION_DEFAULT_M) / CROWD_DISPERSION_DEFAULT_M;
-      const ringSpacing = Math.min(24, (85 / Math.sqrt(Math.max(1, def.quantity))) * dispersionScale);
+      const ringSpacing = Math.min(24, (85 / Math.sqrt(Math.max(1, quantity))) * dispersionScale);
       const goldenAngle = 2.39996;
-      for (let i = 0; i < def.quantity; i++) {
+      for (let i = 0; i < quantity; i++) {
         const radius = (12 + Math.sqrt(i) * ringSpacing) * dispersionScale;
         const subAngle = i * goldenAngle;
         swarmEntities.push({
@@ -369,7 +374,7 @@ export class SimulationEngine {
     const instance: CreatureRuntimeInstance = {
       id: `creature_${Date.now()}_${random().toString(36).substring(2, 6)}`,
       defId: def.id,
-      name: def.name,
+      name: tier ? `${def.name} (${tier.name})` : def.name,
       x: spawnX,
       y: spawnY,
       vx: initialVx,
@@ -377,13 +382,15 @@ export class SimulationEngine {
       angle: initialAngle,
       targetSlotId: null,
       // Swarm waves: the pools cover every wave, so the HP bar and the kill span the whole encounter
-      hp: isSwarm ? def.hp * def.quantity * waves : def.hp,
-      maxHp: isSwarm ? def.hp * def.quantity * waves : def.hp,
-      physicalArmor: isSwarm ? def.physicalArmor * def.quantity * waves : def.physicalArmor,
-      maxPhysicalArmor: isSwarm ? def.physicalArmor * def.quantity * waves : def.physicalArmor,
+      hp: isSwarm ? def.hp * quantity * waves : def.hp,
+      maxHp: isSwarm ? def.hp * quantity * waves : def.hp,
+      physicalArmor: isSwarm ? def.physicalArmor * quantity * waves : def.physicalArmor,
+      maxPhysicalArmor: isSwarm ? def.physicalArmor * quantity * waves : def.physicalArmor,
       armorClass: def.armorClass,
       energyResistance: def.energyResistance,
-      quantity: def.quantity,
+      quantity,
+      swarmTierId: tier?.id,
+      waveTotal: waves,
       wavesLeft: waves - 1,
       waveIndex: 1,
       stage: 'Underwater',
@@ -441,14 +448,27 @@ export class SimulationEngine {
   }
 
   /**
-   * Storm (Dec 2026, main menu Start Storm): a dangerous event. While it lasts, every crew member with living housing
-   * shelters there, even engaged (armed) crew in combat; they keep their kit charge and come back out when it ends.
-   * Crew without housing behave as usual. Cleared by reset().
+   * Dangerous event (Dec 8 2026; main menu Start Storm = 'storm'): a crew-behaviour condition outside the combat loop,
+   * with no other effect on the fight. Crew with living housing shelter there; crew without housing run around the deck.
+   * Armed crew in combat keep fighting unless crewConfig.dangerousEventOverridesCombat is on. Cleared by reset();
+   * headless / Measured runs never have one.
    */
-  setStorm(active: boolean) {
-    if (!!this.behemoth.stormActive === active) return;
-    this.behemoth.stormActive = active;
-    this.addLog(active ? '[STORM] Storm started: housed crew take shelter in their housing.' : '[STORM] Storm over: crew come back out.', active ? 'warn' : 'info');
+  setDangerousEvent(ev: DangerousEventType | null) {
+    if ((this.behemoth.dangerousEvent ?? null) === ev) return;
+    const was = this.behemoth.dangerousEvent;
+    this.behemoth.dangerousEvent = ev;
+    if (ev === 'storm') this.addLog('[STORM] Storm started: crew with housing take shelter.', 'warn');
+    else if (was === 'storm') this.addLog('[STORM] Storm over: crew come back out.', 'info');
+  }
+
+  setStorm(active: boolean) { this.setDangerousEvent(active ? 'storm' : null); }
+
+  /** Why engaging crew is blocked right now (null = allowed): during a dangerous event when it overrides combat. */
+  engageBlockedReason(): string | null {
+    if (this.behemoth.dangerousEvent && this.behemoth.crewConfig?.dangerousEventOverridesCombat) {
+      return 'Storm: crew shelter instead of fighting ("Dangerous event overrides combat" is on in Tuning → Crew)';
+    }
+    return null;
   }
 
   addLog(text: string, type: 'info' | 'warn' | 'danger' | 'success' = 'info') {
@@ -1941,7 +1961,9 @@ export class SimulationEngine {
       this.creatureDefs,
       this.vesselCenter,
       dt,
-      this.combatConfig.underwaterDamageReduction
+      this.combatConfig.underwaterDamageReduction,
+      // Swarm PDW hits go through the per-bat damage path (single-target, discrete hit), like a Gatling round
+      (creature, rawDamage, hitX, hitY) => this.applyDamageToCreature(creature, 'Physical', rawDamage, 0, hitX, hitY, 0, false)
     );
 
     this.crewAgents = crewResult.agents;
@@ -2027,6 +2049,8 @@ export class SimulationEngine {
     const set = new Set(ids);
     const out = { engaged: 0, noKit: 0, already: 0 };
     if (!this.crewSimEnabled) return out; // crew simulation off (Measured runs): nobody engages
+    const blocked = this.engageBlockedReason();
+    if (blocked) { this.addLog(`[CREW] Can't engage: ${blocked}.`, 'warn'); return out; }
     for (const a of this.crewAgents) {
       if (!set.has(a.id)) continue;
       if (a.engaged) { out.already++; continue; }
@@ -2972,7 +2996,7 @@ export class SimulationEngine {
   updateSwarmWaves(creature: CreatureRuntimeInstance, def: CreatureDef) {
     if (!creature.isSwarm || !creature.swarmEntities || (creature.wavesLeft ?? 0) <= 0) return;
     const alive = creature.swarmEntities.reduce((n, e) => n + (e.hp > 0 ? 1 : 0), 0);
-    const trigger = Math.ceil(def.quantity * Math.max(0, Math.min(1, def.waveTriggerPct ?? 0.25)));
+    const trigger = Math.ceil(creature.quantity * Math.max(0, Math.min(1, def.waveTriggerPct ?? 0.25)));
     if (alive <= trigger) this.launchSwarmWave(creature, def);
   }
 
@@ -2986,8 +3010,8 @@ export class SimulationEngine {
     const heading = Math.atan2(this.vesselCenter.y - sy, this.vesselCenter.x - sx);
     const speed = knotsSpeedToPxPerSec(def.movementSpeed);
     const dispersionScale = (def.crowdDispersion ?? CROWD_DISPERSION_DEFAULT_M) / CROWD_DISPERSION_DEFAULT_M;
-    const ringSpacing = Math.min(24, (85 / Math.sqrt(Math.max(1, def.quantity))) * dispersionScale);
-    for (let i = 0; i < def.quantity; i++) {
+    const ringSpacing = Math.min(24, (85 / Math.sqrt(Math.max(1, creature.quantity))) * dispersionScale);
+    for (let i = 0; i < creature.quantity; i++) {
       const r = (12 + Math.sqrt(i) * ringSpacing) * dispersionScale;
       const a = i * 2.39996;
       creature.swarmEntities.push({
@@ -2998,8 +3022,8 @@ export class SimulationEngine {
     }
     creature.wavesLeft = (creature.wavesLeft ?? 1) - 1;
     creature.waveIndex = (creature.waveIndex ?? 1) + 1;
-    const total = Math.max(1, Math.round(def.waveCount ?? 1));
-    this.addLog(`[WAVE] ${creature.name}: wave ${creature.waveIndex}/${total} incoming (${def.quantity} units)`, 'warn');
+    const total = creature.waveTotal ?? Math.max(1, Math.round(def.waveCount ?? 1));
+    this.addLog(`[WAVE] ${creature.name}: wave ${creature.waveIndex}/${total} incoming (${creature.quantity} units)`, 'warn');
   }
 
   /** Aggression meter: multiplicative reductions (unless locked) and the derived Retreat / Neutral / Pursue state. */
@@ -3552,7 +3576,7 @@ export class SimulationEngine {
 
   reset() {
     this.crewDamagePool = 0;
-    this.behemoth.stormActive = false;
+    this.behemoth.dangerousEvent = null;
     // Reseed so every reset replays the same random sequence for identical inputs
     setSeed(getSeed());
     this.vesselCenter.x = 500;

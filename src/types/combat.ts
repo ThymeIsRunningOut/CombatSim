@@ -104,6 +104,14 @@ export interface BuildingSlot {
   hitFlashTimer?: number; // Red blink timer when hit by creature
 }
 
+/** A swarm encounter size: same creature (stats, behaviour, visuals), different units per wave / wave count. */
+export interface SwarmTier {
+  id: string;
+  name: string;              // e.g. 'Lesser Swarm'
+  quantity: number;          // units per wave
+  waveCount?: number;        // waves (default: the creature's waveCount)
+}
+
 export interface CreatureDef {
   id: string;
   name: string;
@@ -117,6 +125,8 @@ export interface CreatureDef {
   crewAttackInterval?: number; // s between this creature's attacks on deck crew (strike / snatch); default 1 / crewConfig.damageFrequency
   waveCount?: number;        // swarms: number of waves of `quantity` units (default 1). HP bar covers all waves
   waveTriggerPct?: number;   // swarms: next wave launches when the current units alive drop to this share of `quantity` (0–1, default 0.25)
+  swarmTierName?: string;    // swarms: tier label of the default encounter (e.g. 'Dread Swarm'), shown next to the swarm tiers
+  swarmTiers?: SwarmTier[];  // swarms: smaller / earlier encounters of the same creature (spawn option); all other stats shared
   crowdDispersion?: number;  // Swarm crowd dispersion / separation distance in m (default: 61.5). Controls spread and AOE exposure (e.g. Grenade Launcher).
   
   // Movement & Kinematics
@@ -252,7 +262,7 @@ export interface BehemothState {
   maxCrew: number;           // Starting crew quantity
   crewMemberHp: number;      // Amount of health per crew member (default: 20 HP)
   inCombat?: boolean;        // a creature hostile to the ship is hunting it (crew run / hide / fight)
-  stormActive?: boolean;     // Start Storm (main menu): a dangerous event; housed crew shelter in their housing, armed or not
+  dangerousEvent?: DangerousEventType | null; // current dangerous event (main menu Start Storm), or none. Crew test only
   crewConfig: CrewSimulationConfig;
   // Navigation & Movement state
   heading: number;           // Degrees (0 = East / +X bow facing, 90 = South, etc.)
@@ -270,6 +280,10 @@ export interface BehemothState {
 
 export type CrewStance = 'neutral' | 'hide' | 'attack';
 
+/** Dangerous events (Dec 8 2026): crew-behaviour conditions outside the combat loop. Only the storm is modelled;
+ *  other events (hailstorm, Pulse System, ...) stay abstract. Crew rules read "a dangerous event is on". */
+export type DangerousEventType = 'storm';
+
 export interface CrewSimulationConfig {
   minOnDeckPercent: number; // e.g. 25 (%)
   maxOnDeckPercent: number; // e.g. 65 (%)
@@ -277,10 +291,13 @@ export interface CrewSimulationConfig {
   hurtHiddenChance: number; // 0 to 1 (e.g. 0.30 = 30%)
   damageFrequency: number;  // attacks per second (e.g. 1.0)
   damageAmount: number;     // damage per strike on crew (e.g. 20)
-  pdwDamage: number;        // crew PDW damage per shot (preset: 5)
+  pdwDamage: number;        // crew PDW damage per shot (preset: 2)
   pdwRange: number;         // crew PDW range in m (preset: 192.3)
   pdwFireRate: number;      // crew PDW shots per second (default: 1.5)
   speciesMix?: Partial<Record<CrewSpecies, number>>; // relative species weights for generated crew (default: all human)
+  /** Dangerous event (storm) vs combat: true = armed crew shelter too; false / missing = armed crew keep fighting
+   *  in combat, everyone else with housing shelters. Default Off (Dec 8 2026). */
+  dangerousEventOverridesCombat?: boolean;
 }
 
 export type CrewMemberStatus = 'idle' | 'wandering' | 'fleeing' | 'seeking_shelter' | 'hidden' | 'attacking' | 'snatched';
@@ -341,7 +358,9 @@ export interface CreatureRuntimeInstance {
   maxPhysicalArmor: number;
   armorClass: number;
   energyResistance: number;
-  quantity: number;
+  quantity: number;         // swarms: units per wave (the swarm tier's, if spawned with one)
+  swarmTierId?: string;     // swarms: spawned as this tier of the def (swarmTiers)
+  waveTotal?: number;       // swarms: total waves of this encounter
   wavesLeft?: number;       // swarms: waves still to come
   waveIndex?: number;       // swarms: current wave (1-based)
   stage: CreatureStage;
