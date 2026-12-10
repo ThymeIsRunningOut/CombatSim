@@ -1,6 +1,6 @@
 import { CreatureDef } from '../types/combat';
 import { creatureAttackTargets } from './relations';
-import { HeadlessSetup, runHeadless } from './headless';
+import { HeadlessRunOptions, HeadlessRunResult, HeadlessSetup, runHeadless } from './headless';
 import { DEFAULT_CREW } from './simulation';
 import { MEASURED_RULES_VERSION, MEASURED_SPEED_KTS, measuredTurnForSeed, measuredFingerprint } from './measuredMatrix';
 
@@ -49,11 +49,13 @@ export interface CrewPdwResults {
 
 export const crewPdwCellKey = (encounterKey: string, armed: number) => `${encounterKey}|${armed}`;
 
-/** Creatures that attack crew on deck, with every swarm tier as its own row (smallest first, default last). */
+/** Flying creatures and creatures that attack crew on deck (the ones PDWs can reach), with every swarm tier as its own
+ *  row (smallest first, default last). */
 export function crewPdwEncounters(creatures: CreatureDef[]): CrewPdwEncounter[] {
   const out: CrewPdwEncounter[] = [];
   for (const c of creatures) {
-    if (!creatureAttackTargets(c).has('crew')) continue;
+    const flying = c.isFlying ?? c.locomotionType === 'flying';
+    if (!flying && !creatureAttackTargets(c).has('crew')) continue;
     if (c.quantity > 1) {
       const waves = (w?: number) => Math.max(1, Math.round(w ?? c.waveCount ?? 1));
       for (const t of [...(c.swarmTiers ?? [])].sort((a, b) => a.quantity - b.quantity)) {
@@ -71,7 +73,8 @@ export function crewPdwFingerprint(input: unknown): string {
   return measuredFingerprint([CREW_PDW_METHOD, MEASURED_RULES_VERSION, input]);
 }
 
-/** Runs the matrix in small time slices so the UI stays responsive. Returns a cancel function. */
+/** Runs the matrix. With `makeWorker` (browser) the fights run in a pool of Web Workers, off the UI thread and in
+ *  parallel; otherwise (or if a worker fails) in small time slices on the calling thread. Returns a cancel function. */
 export function runCrewPdwMatrix(
   setup: HeadlessSetup,
   encounters: CrewPdwEncounter[],
@@ -79,37 +82,45 @@ export function runCrewPdwMatrix(
   seeds: number,
   fingerprint: string,
   onProgress: (done: number, total: number) => void,
-  onDone: (r: CrewPdwResults) => void
+  onDone: (r: CrewPdwResults) => void,
+  makeWorker?: () => Worker,
+  workerCount = 1
 ): () => void {
   const crewTotal = Math.max(DEFAULT_CREW, ...counts);
   const emptyDeck: Record<string, string | null> = {};
   for (const id of ['port_0', 'port_1', 'port_2', 'port_3', 'starboard_0', 'starboard_1', 'starboard_2', 'starboard_3', 'aft_0', 'aft_1']) emptyDeck[id] = null;
-  const jobs: Array<{ enc: CrewPdwEncounter; armed: number; seed: number }> = [];
-  for (const enc of encounters) for (const armed of counts) for (let s = 1; s <= seeds; s++) jobs.push({ enc, armed, seed: s });
+  const jobs: Array<{ key: string; opts: HeadlessRunOptions }> = [];
+  for (const enc of encounters) for (const armed of counts) for (let s = 1; s <= seeds; s++) {
+    jobs.push({
+      key: crewPdwCellKey(enc.key, armed),
+      opts: {
+        creatureId: enc.creatureId, swarmTierId: enc.tierId, slots: emptyDeck, seed: s,
+        maxSeconds: CREW_PDW_MAX_SECONDS, fightToDeath: true, turnDegPerSec: measuredTurnForSeed(s), speedKts: MEASURED_SPEED_KTS,
+        simulateCrew: true, crewTotal, armedCrew: armed,
+      },
+    });
+  }
   const acc: Record<string, { ttk: number[]; hpLeft: number[]; lost: number[]; armedLost: number[]; armed: number[]; deck: number[]; hull: number[] }> = {};
-  let i = 0;
+  const doneFlags = new Uint8Array(jobs.length);
+  let done = 0;
   let cancelled = false;
+  let finished = false;
   const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
-  const step = () => {
-    if (cancelled) return;
-    const t0 = performance.now();
-    while (i < jobs.length && performance.now() - t0 < 40) {
-      const j = jobs[i++];
-      const r = runHeadless(setup, {
-        creatureId: j.enc.creatureId, swarmTierId: j.enc.tierId, slots: emptyDeck, seed: j.seed,
-        maxSeconds: CREW_PDW_MAX_SECONDS, fightToDeath: true, turnDegPerSec: measuredTurnForSeed(j.seed), speedKts: MEASURED_SPEED_KTS,
-        simulateCrew: true, crewTotal, armedCrew: j.armed,
-      });
-      const a = (acc[crewPdwCellKey(j.enc.key, j.armed)] ||= { ttk: [], hpLeft: [], lost: [], armedLost: [], armed: [], deck: [], hull: [] });
-      if (r.outcome === 'killed') a.ttk.push(r.seconds); else a.hpLeft.push(r.creatureHpLeftPct);
-      a.lost.push(r.crewLost + r.crewSnatched);
-      a.armedLost.push(r.armedLost);
-      a.armed.push(r.crewArmed);
-      a.deck.push(r.buildingDamage);
-      a.hull.push(r.hullDamage);
-    }
-    onProgress(i, jobs.length);
-    if (i < jobs.length) { setTimeout(step, 0); return; }
+  const record = (index: number, r: HeadlessRunResult) => {
+    if (cancelled || doneFlags[index]) return;
+    doneFlags[index] = 1;
+    done++;
+    const a = (acc[jobs[index].key] ||= { ttk: [], hpLeft: [], lost: [], armedLost: [], armed: [], deck: [], hull: [] });
+    if (r.outcome === 'killed') a.ttk.push(r.seconds); else a.hpLeft.push(r.creatureHpLeftPct);
+    a.lost.push(r.crewLost + r.crewSnatched);
+    a.armedLost.push(r.armedLost);
+    a.armed.push(r.crewArmed);
+    a.deck.push(r.buildingDamage);
+    a.hull.push(r.hullDamage);
+  };
+  const finish = () => {
+    if (finished || cancelled) return;
+    finished = true;
     const cells: Record<string, CrewPdwCell> = {};
     for (const [k, a] of Object.entries(acc)) {
       const runs = a.ttk.length + a.hpLeft.length;
@@ -133,6 +144,60 @@ export function runCrewPdwMatrix(
       encounters, counts, cells,
     });
   };
-  setTimeout(step, 0);
-  return () => { cancelled = true; };
+
+  // Calling-thread fallback: fights not done yet, in 40 ms slices (a fight itself can't be split)
+  let mainStarted = false;
+  const runOnMainThread = () => {
+    if (mainStarted) return;
+    mainStarted = true;
+    let i = 0;
+    const step = () => {
+      if (cancelled) return;
+      const t0 = performance.now();
+      while (i < jobs.length && performance.now() - t0 < 40) {
+        const idx = i++;
+        if (!doneFlags[idx]) record(idx, runHeadless(setup, jobs[idx].opts));
+      }
+      onProgress(done, jobs.length);
+      if (i < jobs.length) { setTimeout(step, 0); return; }
+      finish();
+    };
+    setTimeout(step, 0);
+  };
+
+  const workers: Worker[] = [];
+  const stopWorkers = () => { for (const w of workers) w.terminate(); workers.length = 0; };
+  if (makeWorker && jobs.length) {
+    try {
+      let next = 0;
+      const feed = (w: Worker) => {
+        if (cancelled) return;
+        while (next < jobs.length && doneFlags[next]) next++;
+        if (next < jobs.length) { const index = next++; w.postMessage({ type: 'job', index, opts: jobs[index].opts }); }
+      };
+      const fail = () => { if (cancelled || finished) return; stopWorkers(); runOnMainThread(); };
+      for (let k = 0; k < Math.max(1, Math.min(workerCount, jobs.length)); k++) {
+        const w = makeWorker();
+        workers.push(w);
+        w.onmessage = (ev: MessageEvent) => {
+          const msg = ev.data as { type: string; index: number; result: HeadlessRunResult };
+          if (msg.type !== 'result') return;
+          record(msg.index, msg.result);
+          onProgress(done, jobs.length);
+          if (done >= jobs.length) { stopWorkers(); finish(); return; }
+          feed(w);
+        };
+        w.onerror = fail;
+        w.onmessageerror = fail;
+        w.postMessage({ type: 'init', setup });
+        feed(w);
+      }
+    } catch {
+      stopWorkers();
+      runOnMainThread();
+    }
+  } else {
+    runOnMainThread();
+  }
+  return () => { cancelled = true; stopWorkers(); };
 }

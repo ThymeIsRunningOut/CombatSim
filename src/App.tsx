@@ -12,7 +12,6 @@ import { BehemothHUD } from './components/BehemothHUD';
 import { TTKMatrix } from './components/TTKMatrix';
 import { BalancingPanel } from './components/BalancingPanel';
 import { HeadlessRunsPanel } from './components/HeadlessRunsPanel';
-import { CrewPdwPanel } from './components/CrewPdwPanel';
 import { BehaviorEditor } from './components/behavior/BehaviorEditor';
 import { CrewManagementModal } from './components/CrewManagementModal';
 import { DeckBuilderModal } from './components/DeckBuilderModal';
@@ -61,7 +60,17 @@ function migrateBuildingCategories(list: BuildingDef[]): BuildingDef[] {
 }
 
 export function App() {
-  const [currentMode, setMode] = useState<'tactical' | 'behavior' | 'ttk' | 'balancing' | 'pdw'>('tactical');
+  // Workstation survives page reloads in this browser tab (sessionStorage)
+  const [currentMode, setModeState] = useState<'tactical' | 'behavior' | 'ttk' | 'balancing'>(() => {
+    try {
+      const m = sessionStorage.getItem('combatsim_mode');
+      return m === 'behavior' || m === 'ttk' || m === 'balancing' ? m : 'tactical';
+    } catch { return 'tactical'; }
+  });
+  const setMode = (m: 'tactical' | 'behavior' | 'ttk' | 'balancing') => {
+    setModeState(m);
+    try { sessionStorage.setItem('combatsim_mode', m); } catch {}
+  };
   const [isRunning, setIsRunning] = useState<boolean>(true);
   const [simSpeed, setSimSpeed] = useState<number>(1.0);
   const [savedNotification, setSavedNotification] = useState<string | null>(null);
@@ -831,20 +840,6 @@ export function App() {
           />
         )}
 
-        {currentMode === 'pdw' && (
-          <CrewPdwPanel
-            weapons={weapons}
-            creatures={creatures}
-            buildings={buildings}
-            crewConfig={crewConfig}
-            setCrewConfig={setCrewConfig}
-            deckLayout={deckLayout}
-            hateMatrix={hateMatrix}
-            combatConfig={combatConfig}
-            getBehaviorTrees={() => Object.fromEntries(engineRef.current.behaviorTrees.entries())}
-          />
-        )}
-
         {currentMode === 'balancing' && (
           <BalancingPanel
             weapons={weapons}
@@ -855,6 +850,7 @@ export function App() {
             setBuildings={setBuildings}
             crewConfig={crewConfig}
             setCrewConfig={setCrewConfig}
+            deckLayout={deckLayout}
             onResetDefaults={handleResetDefaults}
             onSavePresetsToStorage={handleSavePresetsToStorage}
             onSaveToProjectFile={handleSaveToProjectFile}

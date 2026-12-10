@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { coneHalfAngleDeg } from '../engine/weapons';
 import { CombatConfig, WeaponDef, CreatureDef, TTKResult, TTKThresholds, HateMatrix, DeckLoadoutPreset } from '../types/combat';
 import { CreatureBehaviorTree } from '../types/behavior';
-import { MeasuredMatrix, runMeasuredMatrix, measuredFingerprint, cellKey, MEASURED_RULES_VERSION, MEASURED_SEEDS, MEASURED_MAX_SECONDS, MEASURED_TURN_DEG_PER_S, MEASURED_SPEED_KTS } from '../engine/measuredMatrix';
+import { MeasuredMatrix, runMeasuredMatrix, measuredFingerprint, cellKey, measuredFightCount, estimateGiveUpSeconds, MEASURED_RULES_VERSION, MEASURED_SEEDS, MEASURED_MAX_SECONDS, MEASURED_TURN_DEG_PER_S, MEASURED_SPEED_KTS } from '../engine/measuredMatrix';
 import { generateTTKMatrix, DEFAULT_TTK_THRESHOLDS, RATIO_BANDS, formatShotsToKill } from '../engine/analytics';
 import { Shield, Zap, Flame, Clock, Target, AlertCircle, CheckCircle2, XCircle, Sliders, RotateCcw } from 'lucide-react';
 
@@ -103,7 +103,7 @@ export const TTKMatrix: React.FC<TTKMatrixProps> = ({
     const formulaAtRun: Record<string, number> = {};
     generateTTKMatrix(weapons, creatures, 'simulated', thresholds, combatConfig).forEach((row) =>
       row.forEach((r) => { formulaAtRun[cellKey(r.weaponId, r.creatureId)] = r.timeToKillSeconds; }));
-    setMeasureProgress({ done: 0, total: weapons.length * creatures.length * MEASURED_SEEDS });
+    setMeasureProgress({ done: 0, total: measuredFightCount(weapons.length, creatures.length) });
     cancelMeasureRef.current = runMeasuredMatrix(
       { weapons, creatures, behaviorTrees: trees, hateMatrix, combatConfig },
       fingerprint,
@@ -240,6 +240,15 @@ export const TTKMatrix: React.FC<TTKMatrixProps> = ({
     : analytic;
   const showStale = matrixMode === 'measured' && measuredStale && !measureProgress;
   const measuredCellInfo = (r: TTKResult) => measured?.cells[cellKey(r.weaponId, r.creatureId)];
+  /** No Weapons row: how long the creature keeps hunting a ship that never fires back (measured in Measured mode once
+   *  run, otherwise the calming rule of thumb). */
+  const giveUpFor = (c: CreatureDef) => {
+    const m = matrixMode === 'measured' ? measured?.giveUp?.[c.id] : undefined;
+    if (m) return { seconds: m.mean, measured: m, estimate: estimateGiveUpSeconds(c) };
+    return { seconds: estimateGiveUpSeconds(c), measured: undefined, estimate: estimateGiveUpSeconds(c) };
+  };
+  const fmtGiveUp = (sec: number | null) => (sec === null ? `>${MEASURED_MAX_SECONDS}s` : !isFinite(sec) ? 'never' : `${Math.round(sec)}s`);
+  const giveUpTitle = 'No Weapons: nothing on deck fires. The creature calms -calmRatePerMin / min once it has gone calmDelay without a hit (only while the ship is inside its aggro radius; outside it, -5 every 15 s) and gives up when aggression drops below the Neutral threshold (Retreat).';
 
   // Ratio bands: each creature column is judged against its fastest weapon (stable when decks / HP change)
   const isNoKill = (r: TTKResult) => r.status === 'IMMUNE' || r.shotsToKill >= 20000 ||
@@ -487,6 +496,25 @@ export const TTKMatrix: React.FC<TTKMatrixProps> = ({
                   })}
                 </tr>
               ))}
+              {/* No Weapons: how long each creature keeps hunting a ship that never fires back */}
+              <tr className="bg-slate-900/30" title={giveUpTitle}>
+                <td className="p-2 font-semibold text-slate-300">
+                  <div className="flex items-center gap-1.5">
+                    <span className="w-2 h-2 rounded-full flex-shrink-0 border border-slate-500" />
+                    <span className="truncate max-w-[85px]">No Weapons</span>
+                  </div>
+                  <div className="text-[10px] text-slate-500">gives up after</div>
+                </td>
+                {creatures.map((c) => {
+                  const g = giveUpFor(c);
+                  return (
+                    <td key={c.id} className={`p-2 text-center border-l border-slate-800/80 ${showStale && g.measured ? 'opacity-35 grayscale' : ''}`}>
+                      <div className="text-xs font-black text-slate-200">{fmtGiveUp(g.seconds)}</div>
+                      <div className="text-[10px] text-slate-500">{g.measured ? `${g.measured.gaveUp}/${g.measured.runs} gave up` : 'estimate'}</div>
+                    </td>
+                  );
+                })}
+              </tr>
             </tbody>
           </table>
         </div>
@@ -599,7 +627,7 @@ export const TTKMatrix: React.FC<TTKMatrixProps> = ({
             {matrixMode === 'simulated'
               ? 'Estimate: one turret, average arc coverage and behaviour factors. Fast to update; check it against Measured.'
               : matrixMode === 'measured'
-              ? `Measured in the real simulation: the ALL GATLINGS / ALL GRENADES / ALL PHOTONS decks vs one creature, ${MEASURED_SEEDS} seeds, Behemoth sailing a slow circle (${MEASURED_SPEED_KTS} kts, turning ${MEASURED_TURN_DEG_PER_S}°/s, direction alternates by seed), TTK from first hit to kill (max ${MEASURED_MAX_SECONDS} s). Weapons vs creature only: crew aren't simulated (no PDW fire, no sheltering).`
+              ? `Measured in the real simulation: the ALL GATLINGS / ALL GRENADES / ALL PHOTONS decks vs one creature, ${MEASURED_SEEDS} seeds, Behemoth sailing a slow circle (${MEASURED_SPEED_KTS} kts, turning ${MEASURED_TURN_DEG_PER_S}°/s, direction alternates by seed), TTK from first hit to kill (max ${MEASURED_MAX_SECONDS} s). Weapons vs creature only: crew aren't simulated (no PDW fire, no sheltering). No Weapons row: same circle with nothing firing and the real aggression meter, time until the creature gives up (drops into Retreat).`
               : 'Stationary line-of-sight benchmark assuming uninterrupted firing uptime and zero line-of-sight obstruction.'}
             {' '}Efficiency ratings: <span className="text-emerald-400 font-bold">Green (Efficient)</span>, <span className="text-yellow-400 font-bold">Yellow (Semi-Efficient)</span>, and <span className="text-rose-400 font-bold">Red (Inefficient)</span>.
           </p>
@@ -688,7 +716,7 @@ export const TTKMatrix: React.FC<TTKMatrixProps> = ({
             </>
           ) : (
             <button type="button" onClick={startMeasure} className="px-2.5 py-1 rounded-lg bg-violet-500 hover:bg-violet-400 text-slate-950 font-bold">
-              {measured ? 'Re-run' : 'Run'} ({weapons.length * creatures.length * MEASURED_SEEDS} fights)
+              {measured ? 'Re-run' : 'Run'} ({measuredFightCount(weapons.length, creatures.length)} fights)
             </button>
           )}
           <label className="flex items-center gap-1.5 text-slate-300 cursor-pointer" title="Restore deck buildings and weapon mounts every tick: measures pure kill time, without creatures burning out the deck">
@@ -868,6 +896,47 @@ export const TTKMatrix: React.FC<TTKMatrixProps> = ({
                 })}
               </tr>
             ))}
+            {/* No Weapons: how long each creature keeps hunting a ship that never fires back */}
+            <tr className="bg-slate-900/30" title={giveUpTitle}>
+              <td className="p-4 font-semibold text-slate-200">
+                <div className="flex items-center gap-2">
+                  <span className="w-3 h-3 rounded-full flex-shrink-0 border border-slate-500" />
+                  <span className="font-bold text-slate-100 text-sm">No Weapons</span>
+                </div>
+                <div className="text-[10px] text-slate-500 mt-1">Nothing fires: time until the creature loses interest</div>
+              </td>
+              <td className="p-4 text-[11px] text-slate-400" colSpan={2}>
+                <div>Calming after <span className="text-slate-200">{creatures[0]?.calmDelay ?? 60}s</span> unhit, <span className="text-slate-200">-{creatures[0]?.calmRatePerMin ?? 10}/min</span> in range</div>
+                <div>Out of range: <span className="text-slate-200">-5 / 15 s</span> · gives up below Neutral</div>
+              </td>
+              {creatures.map((c) => {
+                const g = giveUpFor(c);
+                return (
+                  <td key={c.id} className={`p-4 text-center border-l border-slate-800/80 ${showStale && g.measured ? 'opacity-35 grayscale' : ''}`}>
+                    <div className="flex items-baseline justify-center gap-1">
+                      <span className="text-xl font-black text-slate-200">{fmtGiveUp(g.seconds).replace(/s$/, '')}</span>
+                      {g.seconds !== null && isFinite(g.seconds) && <span className="text-xs text-slate-400 font-normal">sec</span>}
+                    </div>
+                    <div className="mt-2 flex justify-center">
+                      <span className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full font-bold bg-slate-800 text-slate-300 border border-slate-700">
+                        <Clock className="w-3 h-3" />
+                        loses interest
+                      </span>
+                    </div>
+                    <div className="text-[10px] text-slate-400 mt-2 flex flex-col items-center gap-0.5">
+                      {g.measured ? (
+                        <>
+                          <span>{g.measured.gaveUp}/{g.measured.runs} gave up{g.measured.gaveUp < g.measured.runs ? ` · ${g.measured.runs - g.measured.gaveUp} still hunting at ${MEASURED_MAX_SECONDS}s` : ''}</span>
+                          {g.measured.min !== null && <span className="text-slate-500">range {Math.round(g.measured.min)}–{Math.round(g.measured.max ?? g.measured.min)}s · rule {fmtGiveUp(g.estimate)}</span>}
+                        </>
+                      ) : (
+                        <span className="text-slate-500">{matrixMode === 'measured' ? 'not measured (estimate shown)' : 'estimate (ship stays in range)'}</span>
+                      )}
+                    </div>
+                  </td>
+                );
+              })}
+            </tr>
           </tbody>
         </table>
       </div>

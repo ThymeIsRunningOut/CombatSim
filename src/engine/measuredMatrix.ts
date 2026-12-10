@@ -1,6 +1,7 @@
 import { WeaponDef, CreatureDef, HateMatrix, CombatConfig } from '../types/combat';
 import { CreatureBehaviorTree } from '../types/behavior';
 import { runHeadless } from './headless';
+import { CREATURE_AGGRESSION_START, CREATURE_AGGRESSION_THRESHOLDS } from './relations';
 
 /**
  * Measured TTK matrix: each cell is the real simulation run headless (Behemoth sailing a slow wide circle, see
@@ -37,6 +38,31 @@ export interface MeasuredCell {
   ttkMax: number | null;
 }
 
+/** No Weapons row: how long each creature keeps hunting a ship that never fires back (Dec 10 2026). */
+export interface MeasuredGiveUp {
+  creatureId: string;
+  runs: number;
+  gaveUp: number;           // runs where the creature dropped into Retreat before the cap
+  mean: number | null;      // s from spawn until aggression fell below the Neutral threshold
+  min: number | null;
+  max: number | null;
+}
+
+/** Fights in one Measured run: every weapon x creature, plus the No Weapons row (one per creature), x seeds. */
+export const measuredFightCount = (weapons: number, creatures: number) => (weapons + 1) * creatures * MEASURED_SEEDS;
+
+/** Rule-of-thumb give-up time (s) with the ship inside the aggro radius the whole time: calming starts after
+ *  calmDelay without a hit, then falls calmRatePerMin until aggression is below the Neutral threshold. The Behemoth
+ *  leaving the radius drops it faster (-5 / 15 s). */
+export function estimateGiveUpSeconds(def: CreatureDef): number {
+  const start = def.aggressionStart ?? CREATURE_AGGRESSION_START;
+  const neutral = def.neutralThreshold ?? CREATURE_AGGRESSION_THRESHOLDS.neutral;
+  const rate = def.calmRatePerMin ?? 10;
+  const delay = def.calmDelay ?? 60;
+  if (start < neutral) return 0;
+  return rate > 0 ? delay + ((start - neutral) / rate) * 60 : Infinity;
+}
+
 export interface MeasuredMatrix {
   fingerprint: string;
   ranAt: string;
@@ -49,6 +75,8 @@ export interface MeasuredMatrix {
   rulesVersion?: string;
   /** Codename of the deck used per weapon (ALL GATLINGS ...), or 'default mounts'. */
   decks?: Record<string, string>;
+  /** No Weapons row, per creature id (missing on runs made before Dec 10 2026). */
+  giveUp?: Record<string, MeasuredGiveUp>;
 }
 
 /** Deck for a weapon: the ALL-<weapon> preset when one exists (all filled mounts carry that weapon), else the default mounts. */
@@ -93,9 +121,14 @@ export function runMeasuredMatrix(
   keepDeckAlive = false
 ): () => void {
   const decks = Object.fromEntries(setup.weapons.map((w) => [w.id, deckForWeapon(w.id, presets)]));
-  const jobs: Array<{ w: string; c: string; seed: number }> = [];
+  const jobs: Array<{ w: string | null; c: string; seed: number }> = [];
   for (const w of setup.weapons) for (const c of setup.creatures) for (let s = 1; s <= MEASURED_SEEDS; s++) jobs.push({ w: w.id, c: c.id, seed: s });
+  // No Weapons row: empty deck, real aggression meter (no lock), same sailing circle; stops when the creature gives up
+  for (const c of setup.creatures) for (let s = 1; s <= MEASURED_SEEDS; s++) jobs.push({ w: null, c: c.id, seed: s });
+  const emptyDeck = singleWeaponSlots('');
+  for (const k of Object.keys(emptyDeck)) emptyDeck[k] = null;
   const acc: Record<string, { ttk: number[]; runs: number }> = {};
+  const giveUpAcc: Record<string, { t: number[]; runs: number }> = {};
   let i = 0;
   let cancelled = false;
   const step = () => {
@@ -103,6 +136,13 @@ export function runMeasuredMatrix(
     const t0 = performance.now();
     while (i < jobs.length && performance.now() - t0 < 40) {
       const j = jobs[i++];
+      if (j.w === null) {
+        const r = runHeadless(setup, { creatureId: j.c, slots: emptyDeck, seed: j.seed, maxSeconds: MEASURED_MAX_SECONDS, fightToDeath: false, stopOnRetreat: true, turnDegPerSec: measuredTurnForSeed(j.seed), speedKts: MEASURED_SPEED_KTS, keepDeckAlive, simulateCrew: false });
+        const g = (giveUpAcc[j.c] ||= { t: [], runs: 0 });
+        g.runs++;
+        if (r.retreatSeconds !== null) g.t.push(r.retreatSeconds);
+        continue;
+      }
       const r = runHeadless(setup, { creatureId: j.c, slots: decks[j.w].slots, seed: j.seed, maxSeconds: MEASURED_MAX_SECONDS, fightToDeath: true, turnDegPerSec: measuredTurnForSeed(j.seed), speedKts: MEASURED_SPEED_KTS, keepDeckAlive, simulateCrew: false });
       const k = cellKey(j.w, j.c);
       const a = (acc[k] ||= { ttk: [], runs: 0 });
@@ -122,7 +162,16 @@ export function runMeasuredMatrix(
         ttkMax: a.ttk.length ? Number(Math.max(...a.ttk).toFixed(1)) : null,
       };
     }
-    onDone({ fingerprint, ranAt: new Date().toLocaleString(), rulesVersion: MEASURED_RULES_VERSION, cells, keepDeckAlive, decks: Object.fromEntries(Object.entries(decks).map(([k, d]) => [k, d.name])) });
+    const giveUp: Record<string, MeasuredGiveUp> = {};
+    for (const [creatureId, g] of Object.entries(giveUpAcc)) {
+      giveUp[creatureId] = {
+        creatureId, runs: g.runs, gaveUp: g.t.length,
+        mean: g.t.length ? Number((g.t.reduce((x, y) => x + y, 0) / g.t.length).toFixed(1)) : null,
+        min: g.t.length ? Math.min(...g.t) : null,
+        max: g.t.length ? Math.max(...g.t) : null,
+      };
+    }
+    onDone({ fingerprint, ranAt: new Date().toLocaleString(), rulesVersion: MEASURED_RULES_VERSION, cells, giveUp, keepDeckAlive, decks: Object.fromEntries(Object.entries(decks).map(([k, d]) => [k, d.name])) });
   };
   setTimeout(step, 0);
   return () => { cancelled = true; };

@@ -2174,6 +2174,7 @@ export const TacticalCanvas: React.FC<TacticalCanvasProps> = ({
   };
 
   const activeThreatDefId = engine.creatures.length > 0 ? engine.creatures[0].defId : null;
+  const activeThreatTierId = engine.creatures.length > 0 ? (engine.creatures[0].swarmTierId ?? null) : null;
   const primarySlot = engine.behemoth.slots.find((s) => s.weapon !== null);
   const primaryWeapon = primarySlot?.weapon;
 
@@ -2527,20 +2528,21 @@ export const TacticalCanvas: React.FC<TacticalCanvasProps> = ({
 
         {/* Attacking Threat Creature Selection Bar (Positioned directly under Tiles) */}
         {!enemyBarsFolded && creatures && creatures.length > 0 && onSpawnCreature && (
-          <div className="pointer-events-auto flex items-center gap-2 bg-slate-950/90 border border-slate-800/80 backdrop-blur-md px-4 py-1.5 rounded-xl shadow-2xl max-w-full overflow-x-auto scrollbar-none">
+          <div className="pointer-events-auto flex flex-wrap items-center gap-2 bg-slate-950/90 border border-slate-800/80 backdrop-blur-md px-4 py-1.5 rounded-xl shadow-2xl max-w-full">
             <span className="text-[10px] font-mono font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5 whitespace-nowrap">
               <Target className="w-3.5 h-3.5 text-rose-400" />
               ATTACKING THREAT:
             </span>
-            <div className="flex items-center gap-1.5">
+            {/* Wraps onto more rows instead of scrolling sideways, so every spawn option (incl. swarm tiers) stays visible */}
+            <div className="flex flex-wrap items-center gap-1.5">
               {creatures.map((c) => {
                 const isCurrentActive = activeThreatDefId === c.id;
                 return (
-                  <div key={c.id} className="flex items-center gap-0.5 bg-slate-900 border border-slate-800 rounded-lg p-0.5">
+                  <div key={c.id} className="flex flex-wrap items-center gap-0.5 bg-slate-900 border border-slate-800 rounded-lg p-0.5">
                     <button
                       onClick={() => onSpawnCreature(c.id)}
                       className={`px-2 py-1 rounded text-xs font-mono font-bold flex items-center gap-1.5 transition-all whitespace-nowrap ${
-                        isCurrentActive
+                        isCurrentActive && !activeThreatTierId
                           ? 'bg-rose-500 text-slate-950 shadow-md shadow-rose-500/30'
                           : 'hover:bg-slate-800 text-slate-300'
                       }`}
@@ -2550,6 +2552,9 @@ export const TacticalCanvas: React.FC<TacticalCanvasProps> = ({
                         ? <GamePortrait src={creaturePortrait(c.id)!} alt={c.name} size={20} hostile contain imgStyle={creaturePortraitFraming(c.id)} />
                         : <span className="w-2 h-2 rounded-full" style={{ backgroundColor: c.iconColor }} />}
                       <span>{c.name}</span>
+                      {c.quantity > 1 && (c.swarmTiers ?? []).length > 0 && (
+                        <span className="text-[10px] opacity-70">{c.swarmTierName ?? 'Default'} {c.waveCount ?? 1}×{c.quantity}</span>
+                      )}
                     </button>
                     {/* Swarm tiers: smaller / earlier encounters of the same swarm (units per wave from the tier) */}
                     {c.quantity > 1 && (c.swarmTiers ?? []).map((t) => (
@@ -2560,10 +2565,18 @@ export const TacticalCanvas: React.FC<TacticalCanvasProps> = ({
                           e.stopPropagation();
                           onSpawnCreature(c.id, false, t.id);
                         }}
-                        className="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold border border-slate-700 text-slate-300 hover:bg-slate-800 transition-all whitespace-nowrap"
-                        title={`Spawn ${c.name} as a ${t.name}: ${t.waveCount ?? c.waveCount ?? 1} × ${t.quantity} units`}
+                        className={`px-2 py-1 rounded text-xs font-mono font-bold flex items-center gap-1.5 transition-all whitespace-nowrap border ${
+                          isCurrentActive && activeThreatTierId === t.id
+                            ? 'bg-rose-500 text-slate-950 border-rose-400 shadow-md shadow-rose-500/30'
+                            : 'border-slate-700 text-slate-300 hover:bg-slate-800'
+                        }`}
+                        title={`Spawn ${c.name} as a ${t.name}: ${t.waveCount ?? c.waveCount ?? 1} × ${t.quantity} units (replaces current threats)`}
                       >
-                        {t.name}
+                        {creaturePortrait(c.id)
+                          ? <GamePortrait src={creaturePortrait(c.id)!} alt={t.name} size={20} hostile contain imgStyle={creaturePortraitFraming(c.id)} />
+                          : <span className="w-2 h-2 rounded-full" style={{ backgroundColor: c.iconColor }} />}
+                        <span>{t.name}</span>
+                        <span className="text-[10px] opacity-70">{t.waveCount ?? c.waveCount ?? 1}×{t.quantity}</span>
                       </button>
                     ))}
                     <button

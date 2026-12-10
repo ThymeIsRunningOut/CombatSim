@@ -3,6 +3,8 @@ import { StatHelp } from './StatHelp';
 import { WeaponDef, CreatureDef, BuildingDef, DamageType, TrajectoryType, AmmoType, CrewSimulationConfig, HateMatrix, CombatConfig, FleetSpeciesDef, FleetFactionDef, DeckLoadoutPreset } from '../types/combat';
 import { FleetEditor } from './FleetEditor';
 import { FleetTTKPanel } from './FleetTTKPanel';
+import { CrewPdwPanel } from './CrewPdwPanel';
+import { DeckLayoutEntry } from '../engine/deckGrid';
 import { HeadlessRunsPanel } from './HeadlessRunsPanel';
 import { CreatureBehaviorTree } from '../types/behavior';
 import { Sliders, Plus, X, Edit2, Check, RefreshCw, Save, Shield, Heart, Copy, Users, Swords, Skull, Zap, AlertTriangle, Download, Upload, Compass, Box } from 'lucide-react';
@@ -40,6 +42,8 @@ interface BalancingPanelProps {
   setBuildings?: React.Dispatch<React.SetStateAction<BuildingDef[]>>;
   crewConfig?: CrewSimulationConfig;
   setCrewConfig?: React.Dispatch<React.SetStateAction<CrewSimulationConfig>>;
+  /** Current deck layout (crew PDW runs use it; null = default deck). */
+  deckLayout?: DeckLayoutEntry[] | null;
   onResetDefaults: () => void;
   onSavePresetsToStorage?: () => void;
   onSaveToProjectFile?: () => void;
@@ -69,6 +73,7 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
   setBuildings,
   crewConfig = DEFAULT_CREW_CONFIG,
   setCrewConfig,
+  deckLayout,
   onResetDefaults,
   onSavePresetsToStorage,
   onSaveToProjectFile,
@@ -93,7 +98,18 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
   const [selectedWeaponId, setSelectedWeaponId] = useState<string>(weapons[0]?.id || '');
   const [selectedCreatureId, setSelectedCreatureId] = useState<string>(creatures[0]?.id || '');
   const [selectedBuildingId, setSelectedBuildingId] = useState<string>(buildings[0]?.id || '');
-  const [tab, setTab] = useState<'weapons' | 'creatures' | 'buildings' | 'crew' | 'relations' | 'fleets'>('weapons');
+  // Tuning tab survives page reloads in this browser tab (sessionStorage)
+  type TuningTab = 'weapons' | 'creatures' | 'buildings' | 'crew' | 'relations' | 'fleets';
+  const [tab, setTabState] = useState<TuningTab>(() => {
+    try {
+      const t = sessionStorage.getItem('combatsim_tuning_tab');
+      return t === 'creatures' || t === 'buildings' || t === 'crew' || t === 'relations' || t === 'fleets' ? t : 'weapons';
+    } catch { return 'weapons'; }
+  });
+  const setTab = (t: TuningTab) => {
+    setTabState(t);
+    try { sessionStorage.setItem('combatsim_tuning_tab', t); } catch {}
+  };
 
   // Renaming states
   const [isEditingWeaponName, setIsEditingWeaponName] = useState<boolean>(false);
@@ -730,18 +746,6 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
                     onChange={(e) => updateWeapon('aoeFalloff', Number(e.target.value))} className="w-full accent-cyan-400" />
                 </div>
 
-                {/* Beam pierce */}
-                {selectedWeapon.damageType === 'Energy' && (
-                  <div>
-                    <div className="flex justify-between text-xs font-mono mb-2">
-                      <span className="text-slate-300">Beam Pierce (targets per beam)<StatHelp k="weapon.pierceCount" /></span>
-                      <span className="text-cyan-400 font-bold">{selectedWeapon.pierceCount ?? 1}</span>
-                    </div>
-                    <input type="range" min="1" max="8" step="1" value={selectedWeapon.pierceCount ?? 1}
-                      onChange={(e) => updateWeapon('pierceCount', Number(e.target.value))} className="w-full accent-cyan-400" />
-                    <div className="text-[10px] text-slate-500 font-mono mt-1">Damages every target in line up to this count (ignored while one-target-per-burst is locked).</div>
-                  </div>
-                )}
 
                 {/* One target per burst (beams) */}
                 {selectedWeapon.damageType === 'Energy' && (
@@ -1466,7 +1470,7 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
                   <div className="text-[10px] text-slate-500 font-mono mt-1">Behavior nodes with their own damage override this (e.g. Dreadlot ram nodes, Veilfangs squad strike).</div>
                 </div>
 
-                {/* Deck crew attacks (crew.ts): strike or snatch a visible crewmember while over / near the deck */}
+                {/* Deck crew attacks (crew.ts): strike a visible crewmember while over / near the deck */}
                 <div>
                   <div className="flex justify-between text-xs font-mono mb-2">
                     <span className="text-slate-300">Deck crew attack every<StatHelp k="creature.crewAttackInterval" /></span>
@@ -1965,17 +1969,17 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
                 type="button"
                 onClick={() => {
                   if (onSetAllBuildingsHealth) {
-                    onSetAllBuildingsHealth(100);
+                    onSetAllBuildingsHealth(500);
                   }
                   if (setBuildings) {
-                    setBuildings((prev) => prev.map((b) => ({ ...b, maxHealth: 100 })));
+                    setBuildings((prev) => prev.map((b) => ({ ...b, maxHealth: 500 })));
                   }
                 }}
                 className="w-full py-1.5 px-2 rounded bg-emerald-950/50 hover:bg-emerald-900/60 text-emerald-300 border border-emerald-600/40 text-xs font-mono font-bold flex items-center justify-center gap-1.5 transition-all"
-                title="Reset all buildings to 100 HP default"
+                title="Reset all buildings to 500 HP default"
               >
                 <Heart className="w-3.5 h-3.5 text-emerald-400" />
-                <span>SET ALL BUILDINGS TO 100 HP</span>
+                <span>SET ALL BUILDINGS TO 500 HP</span>
               </button>
             </div>
           </div>
@@ -2035,12 +2039,12 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => updateBuilding('maxHealth', 100)}
+                    onClick={() => updateBuilding('maxHealth', 500)}
                     className="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-slate-700 text-xs font-mono flex items-center gap-1 transition-all"
-                    title="Reset this building to 100 HP default"
+                    title="Reset this building to 500 HP default"
                   >
                     <RefreshCw className="w-3 h-3" />
-                    <span>Default 100 HP</span>
+                    <span>Default 500 HP</span>
                   </button>
                 </div>
               </div>
@@ -2347,7 +2351,7 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
               <span>Deck Crew Simulation & Combat Parameters</span>
             </h3>
             <p className="text-xs font-mono text-slate-400 mt-1">
-              Adjust boids flocking population on deck, creature predation lethality (snatches, drops, instant kills), and crew Personal Defense Weapon (PDW) combat stats.
+              Adjust boids flocking population on deck, creature predation lethality (instant kills), and crew Personal Defense Weapon (PDW) combat stats.
             </p>
           </div>
 
@@ -2403,7 +2407,7 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
                   className="w-full accent-rose-400 cursor-pointer"
                 />
                 <div className="text-[10px] text-slate-500 font-mono mt-1">
-                  How frequently deck-attacking creatures can land strikes or attempt crew snatches.
+                  How frequently deck-attacking creatures can land strikes on crew.
                 </div>
               </div>
 
@@ -2423,7 +2427,7 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
                   className="w-full accent-rose-400 cursor-pointer"
                 />
                 <div className="text-[10px] text-slate-500 font-mono mt-1">
-                  Damage inflicted per strike. Crew HP is 20 HP by default.
+                  Damage inflicted per strike. Crew HP is 100 HP by default.
                 </div>
               </div>
             </div>
@@ -2497,6 +2501,28 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
               </div>
             </div>
           </div>
+
+          {/* 3b. PDW vs flying creatures: armed crew alone, measured headless (Crew PDW runner) */}
+          {setCrewConfig && (
+            <div className="bg-slate-900/40 border border-slate-800/80 rounded-xl p-4 flex flex-col gap-3">
+              <div className="flex items-center gap-2 text-sm font-mono font-bold text-amber-300">
+                <Swords className="w-4 h-4 text-amber-400" />
+                <span>3b. PDW VS FLYING CREATURES (ARMED CREW ALONE)</span>
+              </div>
+              <CrewPdwPanel
+                weapons={weapons}
+                creatures={creatures}
+                buildings={buildings}
+                crewConfig={crewConfig}
+                setCrewConfig={setCrewConfig}
+                deckLayout={deckLayout ?? null}
+                hateMatrix={hateMatrix}
+                combatConfig={combatConfig}
+                getBehaviorTrees={getBehaviorTrees}
+                embedded
+              />
+            </div>
+          )}
 
           {/* 4. Dangerous events (storm) */}
           <div className="bg-slate-900/40 border border-slate-800/80 rounded-xl p-4 flex flex-col gap-3">

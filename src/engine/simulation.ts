@@ -73,8 +73,9 @@ export function makeBuildingSlot(id: string, def: BuildingDef, spot: { gridX: nu
   };
 }
 
-/** Hidden crew take this share of the damage their building takes (housing shelter: 75% less). */
-export const HIDDEN_CREW_DAMAGE_FACTOR = 0.25;
+/** Hidden crew take this share of the damage their building takes. 0 since Dec 9 2026: sheltering crew are safe
+ *  while their building stands (was 0.25); they come out onto the deck when it collapses. */
+export const HIDDEN_CREW_DAMAGE_FACTOR = 0;
 import { worldToDeckLocal as worldToDeckLocalFn } from './navigation';
 import {
   generateSmoothPath,
@@ -93,7 +94,7 @@ import {
 } from './navigation';
 
 /** Damage points that kill one crew member */
-export const CREW_HP = 20;
+export const CREW_HP = 100;
 export const DEFAULT_CREW = 50;
 import { CreatureBehaviorTree, BehaviorRuntimeState } from '../types/behavior';
 import { tickCreatureBehavior, createInitialBehaviorRuntimeState } from './behaviorRunner';
@@ -196,8 +197,8 @@ export class SimulationEngine {
         currentFireDuration: 0,
         isStunned: false,
         stunTimer: 0,
-        health: 250,
-        maxHealth: 250,
+        health: 500,
+        maxHealth: 500,
         powerDrawActive: true,
       });
     }
@@ -221,8 +222,8 @@ export class SimulationEngine {
         currentFireDuration: 0,
         isStunned: false,
         stunTimer: 0,
-        health: 250,
-        maxHealth: 250,
+        health: 500,
+        maxHealth: 500,
         powerDrawActive: true,
       });
     }
@@ -246,8 +247,8 @@ export class SimulationEngine {
         currentFireDuration: 0,
         isStunned: false,
         stunTimer: 0,
-        health: 250,
-        maxHealth: 250,
+        health: 500,
+        maxHealth: 500,
         powerDrawActive: true,
       });
     }
@@ -262,8 +263,8 @@ export class SimulationEngine {
     }
 
     this.behemoth = {
-      maxHullHp: 1000,
-      hullHp: 1000,
+      maxHullHp: 5000,
+      hullHp: 5000,
       hullArmor: 2500,
       engineHp: DEFAULT_ENGINE_HP,
       maxEngineHp: DEFAULT_ENGINE_HP,
@@ -2007,22 +2008,17 @@ export class SimulationEngine {
     return res.killed;
   }
 
-  /** A hit building passes 25% of the damage to each crew member hiding inside it (housing shelter). */
+  /** A hit building passes HIDDEN_CREW_DAMAGE_FACTOR (now 0: no damage) of the damage to each crew member hiding
+   *  inside it. Shelter damage never kills (Dec 9 2026): it leaves them at 1 HP at worst, and when the building collapses they come out onto
+   *  the deck (crew.ts steps them out once their housing is gone) and carry their wounds into the fight. */
   buildingCrewCasualties(slot: BuildingSlot, damage: number) {
-    if (damage <= 0) return;
-    const inside = this.crewAgents.filter((a) => a.status === 'hidden' && a.hiddenInSlotId === slot.id && a.hp > 0);
-    if (!inside.length) return;
-    const dead: CrewMemberAgent[] = [];
-    for (const a of inside) {
-      a.hp -= damage * HIDDEN_CREW_DAMAGE_FACTOR;
-      if (a.hp <= 1e-6) { a.hp = 0; dead.push(a); }
-    }
-    if (dead.length) {
-      this.crewAgents = this.crewAgents.filter((a) => a.hp > 0);
-      this.registerCrewDeaths(dead.length);
-      this.addLog(`Crew killed sheltering in ${slot.building?.name ?? 'a building'}: ${dead.map((a) => a.name).join(', ')}.`, 'danger');
+    if (damage <= 0 || HIDDEN_CREW_DAMAGE_FACTOR <= 0) return;
+    for (const a of this.crewAgents) {
+      if (a.status !== 'hidden' || a.hiddenInSlotId !== slot.id || a.hp <= 0) continue;
+      a.hp = Math.max(Math.min(a.hp, 1), a.hp - damage * HIDDEN_CREW_DAMAGE_FACTOR);
     }
   }
+
 
   private registerCrewDeaths(n: number) {
     if (n <= 0) return;
@@ -2330,7 +2326,7 @@ export class SimulationEngine {
       }
     }
     if (systemCount > 0) {
-      const SYSTEM_HP = 31; // nominal integrity of one Behemoth system (scaled to the 1000 HP hull; was 250 at 8000)
+      const SYSTEM_HP = 155; // nominal integrity of one Behemoth system (scaled to the 5000 HP hull; was 31 at 1000)
       const sysDmg = systemCount * SYSTEM_HP * ratePct * dt;
       this.behemoth.hullHp = Math.max(0, this.behemoth.hullHp - sysDmg);
       this.behemoth.hullHitFlash = 0.4;
@@ -3276,8 +3272,6 @@ export class SimulationEngine {
     const maxLen = Math.min(weaponDistancePx(w), 6000);
     const halfWidth = shootingAreaPx(w);
     let best: { creature: CreatureRuntimeInstance; t: number; x: number; y: number; idx: number } | null = null;
-    const pierce = Math.max(1, Math.round(w.pierceCount ?? 1));
-    const along: Array<{ creature: CreatureRuntimeInstance; t: number; x: number; y: number; idx: number }> = [];
     const lock = w.oneTargetPerBurst ? slot.burstLock : null;
     const consider = (creature: CreatureRuntimeInstance, x: number, y: number, r: number, idx: number) => {
       // A locked beam passes everything except its locked target
@@ -3287,7 +3281,6 @@ export class SimulationEngine {
       if (t < 0 || t > maxLen + r) return;
       const lateral = Math.abs(-dx * uy + dy * ux);
       if (lateral > halfWidth + r) return;
-      along.push({ creature, t, x, y, idx });
       if (!best || t < best.t) best = { creature, t, x, y, idx };
     };
     for (const creature of this.creatures) {
@@ -3299,10 +3292,7 @@ export class SimulationEngine {
       }
     }
     const hit = best as { creature: CreatureRuntimeInstance; t: number; x: number; y: number; idx: number } | null;
-    // Piercing beam: also damages the next (pierce - 1) targets behind the first along the line
-    const pierced = !lock && pierce > 1 ? along.sort((a, b) => a.t - b.t).slice(1, pierce) : [];
-    const len = pierced.length ? pierced[pierced.length - 1].t : hit ? hit.t : maxLen;
-    for (const ph of pierced) this.applyDamageToCreature(ph.creature, w.damageType, w.dps * dt, 0, ph.x, ph.y, 0, false, undefined, dt);
+    const len = hit ? hit.t : maxLen;
     if (hit && w.oneTargetPerBurst && !slot.burstLock) slot.burstLock = { creatureId: hit.creature.id, entityIndex: hit.idx };
     // Single-target damage lands on the swarm member nearest the hit point, i.e. the struck (locked) member
     if (hit) this.applyDamageToCreature(hit.creature, w.damageType, w.dps * dt, w.pushback * dt, hit.x, hit.y, 0, false, undefined, dt);

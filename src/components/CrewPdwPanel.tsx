@@ -23,9 +23,16 @@ interface CrewPdwPanelProps {
   hateMatrix?: HateMatrix;
   combatConfig?: CombatConfig;
   getBehaviorTrees?: () => Record<string, CreatureBehaviorTree>;
+  /** Side-panel version: small results table and run button only. */
+  compact?: boolean;
+  /** Section inside Tuning → Crew & Deck Defense: run controls and the full grid, no page header or stat inputs
+   *  (the Crew tab's PDW section edits them). */
+  embedded?: boolean;
 }
 
 const STORAGE_KEY = 'combatsim_crew_pdw_v1';
+const UPDATED_EVENT = 'combatsim-crew-pdw-updated'; // keeps the PDW tab and the Tuning side panel in step
+const WORKER_COUNT = typeof navigator !== 'undefined' ? Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1)) : 1;
 // Reference: the turret TTK bands (Efficient <= 300 s, Inefficient > 465 s)
 const BAND_EFF = 300;
 const BAND_INEFF = 465;
@@ -33,7 +40,7 @@ const BAND_INEFF = 465;
 const fmtTime = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
 
 export const CrewPdwPanel: React.FC<CrewPdwPanelProps> = ({
-  weapons, creatures, buildings, crewConfig, setCrewConfig, deckLayout, hateMatrix, combatConfig, getBehaviorTrees,
+  weapons, creatures, buildings, crewConfig, setCrewConfig, deckLayout, hateMatrix, combatConfig, getBehaviorTrees, compact = false, embedded = false,
 }) => {
   const encounters = useMemo(() => crewPdwEncounters(creatures), [creatures]);
   const [seeds, setSeeds] = useState<number>(4);
@@ -47,6 +54,11 @@ export const CrewPdwPanel: React.FC<CrewPdwPanelProps> = ({
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const cancelRef = useRef<(() => void) | null>(null);
   useEffect(() => () => cancelRef.current?.(), []);
+  useEffect(() => {
+    const reload = () => { try { const raw = localStorage.getItem(STORAGE_KEY); if (raw) setResults(JSON.parse(raw)); } catch {} };
+    window.addEventListener(UPDATED_EVENT, reload);
+    return () => window.removeEventListener(UPDATED_EVENT, reload);
+  }, []);
 
   const fresh = !!results && results.fingerprint === fingerprint && results.rulesVersion === MEASURED_RULES_VERSION;
   const dps = crewConfig.pdwDamage * crewConfig.pdwFireRate;
@@ -68,8 +80,11 @@ export const CrewPdwPanel: React.FC<CrewPdwPanelProps> = ({
         setResults(r);
         setProgress(null);
         cancelRef.current = null;
-        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(r)); } catch {}
-      }
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(r)); window.dispatchEvent(new Event(UPDATED_EVENT)); } catch {}
+      },
+      // Fights run in Web Workers (off the UI thread, in parallel); the runner falls back to this thread if they fail
+      typeof Worker !== 'undefined' ? () => new Worker(new URL('../engine/crewPdwWorker.ts', import.meta.url), { type: 'module' }) : undefined,
+      WORKER_COUNT
     );
   };
   const cancel = () => { cancelRef.current?.(); cancelRef.current = null; setProgress(null); };
@@ -77,8 +92,78 @@ export const CrewPdwPanel: React.FC<CrewPdwPanelProps> = ({
   const timeClass = (s: number | null, timedOut: boolean) =>
     timedOut || s === null ? 'text-rose-400' : s <= BAND_EFF ? 'text-emerald-400' : s > BAND_INEFF ? 'text-rose-400' : 'text-amber-300';
 
+  // Grid rows / columns: the last run's, or the current encounters before any run (empty cells)
+  const gridEncounters = results?.encounters ?? encounters;
+  const gridCounts = results?.counts ?? CREW_PDW_COUNTS;
+
+  if (compact) {
+    return (
+      <div className="flex flex-col gap-2 text-xs font-mono">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-slate-300 font-bold flex items-center gap-1.5"><Crosshair className="w-3.5 h-3.5 text-cyan-400" /> CREW PDW vs FLYING CREATURES</span>
+          <span className="text-slate-500">{dps.toFixed(1)} dps / crew</span>
+        </div>
+        <div className="text-[10px] text-slate-500">
+          Armed crew alone (no turrets), fight to the death, time from spawn · crew lost (armed) · deck damage. Full view: PDW tab.
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {[2, 4, 8].map((n) => (
+            <button key={n} type="button" onClick={() => setSeeds(n)} className={`g-tab px-1.5 py-0.5 text-[10px] ${seeds === n ? 'g-tab-active' : ''}`}>{n} seeds</button>
+          ))}
+          {progress ? (
+            <>
+              <button type="button" onClick={cancel} className="g-btn g-btn-crimson px-2 py-0.5 text-[10px] flex items-center gap-1"><Square className="w-3 h-3" /> Cancel</button>
+              <div className="flex-1 min-w-[80px] h-1.5 bg-slate-800"><div className="h-1.5 bg-cyan-400" style={{ width: `${(progress.done / Math.max(1, progress.total)) * 100}%` }} /></div>
+              <span className="text-slate-400 text-[10px]">{progress.done}/{progress.total}</span>
+            </>
+          ) : (
+            <button type="button" onClick={start} className="g-btn px-2 py-0.5 text-[10px] flex items-center gap-1"><Play className="w-3 h-3" /> Run</button>
+          )}
+          {results && !progress && (
+            <span className={`text-[10px] ${fresh ? 'text-slate-500' : 'text-amber-300'}`}>
+              {fresh ? `PDW ${results.pdw.damage} × ${results.pdw.fireRate}/s · ${results.seeds} seeds` : 'Stale — re-run'}
+            </span>
+          )}
+        </div>
+        {!results && !progress && <div className="text-[10px] text-amber-300">Not run yet: press Run (about {Math.round((encounters.length * CREW_PDW_COUNTS.length * seeds * 4.5) / 60)} min at {seeds} seeds).</div>}
+        {(
+          <table className={`w-full border-collapse text-[10px] ${results && !fresh ? 'opacity-60' : ''}`}>
+            <thead>
+              <tr className="text-slate-500">
+                <th className="text-left py-1 pr-1 font-normal">Armed →</th>
+                {gridCounts.map((n) => <th key={n} className="text-left py-1 px-1 font-normal">{n}</th>)}
+              </tr>
+            </thead>
+            <tbody>
+              {gridEncounters.map((enc) => (
+                <tr key={enc.key} className="border-t border-slate-800 align-top">
+                  <td className="py-1 pr-1 text-slate-300">{enc.label.replace(/^Veilfangs · /, '')}</td>
+                  {gridCounts.map((n) => {
+                    const c = results?.cells[crewPdwCellKey(enc.key, n)];
+                    if (!c) return <td key={n} className="py-1 px-1 text-slate-600">—</td>;
+                    const timedOut = c.kills < c.runs;
+                    return (
+                      <td key={n} className="py-1 px-1 whitespace-nowrap">
+                        <div className={`font-bold ${timeClass(c.ttkMean, timedOut)}`}>
+                          {c.ttkMean !== null ? fmtTime(c.ttkMean) : `>${fmtTime(CREW_PDW_MAX_SECONDS)}`}{timedOut && c.ttkMean !== null ? ` (${c.kills}/${c.runs})` : ''}
+                        </div>
+                        <div className="text-slate-400">✝ {c.crewLostMean} <span className="text-slate-600">({c.armedLostMean})</span></div>
+                        <div className="text-slate-400">▣ {c.deckDamageMean}{c.hullDamageMean > 0 ? ` · H ${c.hullDamageMean}` : ''}</div>
+                      </td>
+                    );
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+    );
+  }
+
   return (
-    <div className="h-full flex flex-col p-6 overflow-y-auto bg-slate-950 gap-5">
+    <div className={embedded ? 'flex flex-col gap-3' : 'h-full flex flex-col p-6 overflow-y-auto bg-slate-950 gap-5'}>
+      {!embedded && (<>
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
         <div>
           <h2 className="text-lg font-semibold uppercase tracking-wider text-white flex items-center gap-2">
@@ -126,8 +211,16 @@ export const CrewPdwPanel: React.FC<CrewPdwPanelProps> = ({
         </p>
       </div>
 
+      </>)}
+      {embedded && (
+        <div className="text-[11px] font-mono text-slate-400">
+          Armed crew alone (no turrets) vs flying creatures, each swarm tier separately: real simulation run headless, ship sailing the Measured circle,
+          creature fights to the death, a kit in every utility slot, current deck layout, crew of 50. Time from spawn · {dps.toFixed(1)} dps per armed crew.
+        </div>
+      )}
+
       {/* Run controls */}
-      <div className="g-panel p-4 flex flex-col gap-3">
+      <div className={`${embedded ? '' : 'g-panel p-4'} flex flex-col gap-3`}>
         <div className="flex flex-wrap items-center gap-3 text-xs font-mono">
           <span className="text-slate-300 uppercase tracking-wider font-semibold">Encounters</span>
           {encounters.map((e) => (
@@ -162,24 +255,25 @@ export const CrewPdwPanel: React.FC<CrewPdwPanelProps> = ({
         </div>
       </div>
 
-      {/* Results */}
-      {results && (
-        <div className={`g-panel p-4 overflow-x-auto ${fresh ? '' : 'opacity-60'}`}>
+      {/* Results (empty grid before the first run) */}
+      {(
+        <div className={`${embedded ? '' : 'g-panel p-4'} overflow-x-auto ${results && !fresh ? 'opacity-60' : ''}`}>
+          {!results && !progress && <div className="text-xs font-mono text-amber-300 mb-2">Not run yet: press Run crew fights.</div>}
           <table className="w-full text-xs font-mono border-collapse">
             <thead>
               <tr className="text-slate-400 uppercase tracking-wider">
                 <th className="text-left p-2">Encounter</th>
-                {results.counts.map((n) => (
+                {gridCounts.map((n) => (
                   <th key={n} className="text-left p-2"><span className="inline-flex items-center gap-1"><Users className="w-3.5 h-3.5" /> {n} armed</span></th>
                 ))}
               </tr>
             </thead>
             <tbody>
-              {results.encounters.map((enc) => (
+              {gridEncounters.map((enc) => (
                 <tr key={enc.key} className="border-t border-slate-800 align-top">
                   <td className="p-2 text-slate-200 font-semibold whitespace-nowrap">{enc.label}</td>
-                  {results.counts.map((n) => {
-                    const c = results.cells[crewPdwCellKey(enc.key, n)];
+                  {gridCounts.map((n) => {
+                    const c = results?.cells[crewPdwCellKey(enc.key, n)];
                     if (!c) return <td key={n} className="p-2 text-slate-600">—</td>;
                     const timedOut = c.kills < c.runs;
                     return (

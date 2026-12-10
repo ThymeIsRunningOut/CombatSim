@@ -586,12 +586,12 @@ export const BehemothHUD: React.FC<BehemothHUDProps> = ({
                     type="number"
                     min={1}
                     max={500}
-                    value={behemoth.crewMemberHp || 20}
+                    value={behemoth.crewMemberHp || 100}
                     onChange={(e) => onSetCrewMemberHp(Math.max(1, Math.round(Number(e.target.value) || 1)))}
                     className="w-9 bg-slate-950 border border-slate-700 rounded px-0.5 text-rose-300 text-right font-bold outline-none text-[10px]"
                   />
                 ) : (
-                  <span className="text-rose-300 font-bold">{behemoth.crewMemberHp || 20}</span>
+                  <span className="text-rose-300 font-bold">{behemoth.crewMemberHp || 100}</span>
                 )}
               </div>
             </div>
@@ -830,11 +830,11 @@ export const BehemothHUD: React.FC<BehemothHUDProps> = ({
                 {onSetAllBuildingsHealth && (
                   <button
                     type="button"
-                    onClick={() => onSetAllBuildingsHealth(100)}
+                    onClick={() => onSetAllBuildingsHealth(500)}
                     className="px-1 py-0.2 rounded bg-emerald-950/70 hover:bg-emerald-900/80 text-emerald-300 border border-emerald-700/50 text-[10px] font-mono transition-colors"
-                    title="Set health of all building slots to default 100 HP"
+                    title="Set health of all building slots to default 500 HP"
                   >
-                    Set 100 HP
+                    Set 500 HP
                   </button>
                 )}
               </div>

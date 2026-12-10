@@ -107,6 +107,41 @@ export interface CrewSimulationResult {
   savedCount: number;
 }
 
+/** Deck-layout data the crew tick needs (pure function of the layout and the ship size), cached between ticks. */
+interface DeckLayoutCache {
+  key: string;
+  slotPositions: Map<string, BuildingSlotPos>;
+  occ: Map<string, string>;
+  entryPoints: Map<string, Array<{ x: number; y: number }>>;
+  free: Uint8Array;                 // 1 = walkable deck cell (deck cell, no building)
+  flow: Map<string, Int16Array>;    // per-building BFS distance maps, filled on demand
+}
+let deckLayoutCacheEntry: DeckLayoutCache | null = null;
+
+function deckLayoutCache(
+  slots: BuildingSlot[],
+  localVessel: { x: number; y: number; width: number; height: number },
+  grid: ReturnType<typeof deckGridGeometry>
+): DeckLayoutCache {
+  let key = `${localVessel.width}x${localVessel.height}`;
+  for (const s of slots) key += `|${s.id}:${s.building?.id ?? ''}:${s.gridX ?? 0}:${s.gridY ?? 0}:${s.rotation ?? 0}`;
+  if (deckLayoutCacheEntry && deckLayoutCacheEntry.key === key) return deckLayoutCacheEntry;
+  const occ = deckOccupancy(slots);
+  const slotPositions = new Map<string, BuildingSlotPos>();
+  const entryPoints = new Map<string, Array<{ x: number; y: number }>>();
+  for (const slot of slots) {
+    if (!slot.building) continue;
+    const pos = getBuildingSlotPosition(slot, localVessel);
+    slotPositions.set(slot.id, pos);
+    const cells = approachCells(slot, occ).map(([c, r]) => cellCenter(grid, c, r));
+    entryPoints.set(slot.id, cells.length ? cells : [{ x: pos.x, y: pos.y }]);
+  }
+  const free = new Uint8Array(DECK_COLS * DECK_ROWS);
+  for (let r = 0; r < DECK_ROWS; r++) for (let c = 0; c < DECK_COLS; c++) free[r * DECK_COLS + c] = isDeckCell(c, r) && !occ.has(`${c},${r}`) ? 1 : 0;
+  deckLayoutCacheEntry = { key, slotPositions, occ, entryPoints, free, flow: new Map() };
+  return deckLayoutCacheEntry;
+}
+
 /** Ticks crew behaviour (wander / shelter / run / fight, storm sheltering), deck navigation, PDW attacks and creature snatches */
 export function tickCrewSimulation(
   agents: CrewMemberAgent[],
@@ -136,27 +171,19 @@ export function tickCrewSimulation(
 
   // Deck walking boundaries in local coordinates (origin at vessel center): the flight deck only
 
-  // Building footprints (cell rects) and their entry points: free cells next to each footprint
-  const slotPositions = new Map<string, BuildingSlotPos>();
+  // Building footprints (cell rects), entry points (free cells next to each footprint) and the pathfinding maps depend
+  // only on the deck layout: cached across ticks, rebuilt when a building is added, removed, moved or rotated
   const localVessel = { x: 0, y: 0, width: vW, height: vH };
   const grid = deckGridGeometry(vW, vH);
   // Deck walking boundaries in local coordinates: the deck grid's outer edge (notches and hole are blocked cells)
   const minX = grid.x0 + 0.3, maxX = grid.x0 + DECK_COLS * grid.cw - 0.3;
   const minY = grid.y0 + 0.3, maxY = grid.y0 + DECK_ROWS * grid.ch - 0.3;
-  const occ = deckOccupancy(behemoth.buildingSlots);
-  const entryPoints = new Map<string, Array<{ x: number; y: number }>>();
-  for (const slot of behemoth.buildingSlots) {
-    if (!slot.building) continue;
-    const pos = getBuildingSlotPosition(slot, localVessel);
-    slotPositions.set(slot.id, pos);
-    const cells = approachCells(slot, occ).map(([c, r]) => cellCenter(grid, c, r));
-    entryPoints.set(slot.id, cells.length ? cells : [{ x: pos.x, y: pos.y }]);
-  }
+  const layout = deckLayoutCache(behemoth.buildingSlots, localVessel, grid);
+  const { slotPositions, occ, entryPoints } = layout;
   // Grid pathfinding: per-building distance maps over free cells (BFS from its entry cells), built on demand
-  const isFree = (c: number, r: number) => isDeckCell(c, r) && !occ.has(`${c},${r}`);
-  const flowCache = new Map<string, Int16Array>();
+  const isFree = (c: number, r: number) => c >= 0 && r >= 0 && c < DECK_COLS && r < DECK_ROWS && layout.free[r * DECK_COLS + c] === 1;
   const flowFor = (slotId: string): Int16Array | null => {
-    const hit = flowCache.get(slotId);
+    const hit = layout.flow.get(slotId);
     if (hit) return hit;
     const slot = behemoth.buildingSlots.find((b) => b.id === slotId);
     if (!slot?.building) return null;
@@ -172,7 +199,7 @@ export function tickCrewSimulation(
         queue.push(nr * DECK_COLS + nc);
       }
     }
-    flowCache.set(slotId, dist);
+    layout.flow.set(slotId, dist);
     return dist;
   };
   /** Next point toward a building's entrance along free cells; `arrived` once standing in an entry cell. */
@@ -343,7 +370,7 @@ export function tickCrewSimulation(
     if (inStorm && ownHousing && !(agent.engaged && inCombat && !eventOverridesCombat)) {
       // ---- 1b. Storm (dangerous event): crew with living housing shelter there. Armed crew in combat keep fighting
       //      unless "Dangerous event overrides combat" is on (then they shelter, keep their charge, and come back out
-      //      to fight if the storm ends first). Same 75% shelter as in combat ----
+      //      to fight if the storm ends first). Same shelter as in combat (no damage while the building stands) ----
       if (agent.status === 'hidden' && agent.hiddenInSlotId === ownHousing.id) continue;
       if (agent.status === 'hidden') stepOut(); // was in another building: leave it first
       agent.status = 'hidden';
@@ -476,7 +503,7 @@ export function tickCrewSimulation(
       }
     } else if (ownHousing && inCombat) {
       // ---- 4. Housed: vanish into own quarters the moment combat starts, for the whole fight
-      //      (75% less damage; only hurt through the building) ----
+      //      (no damage while the building stands; they come out when it collapses) ----
       if (agent.status === 'hidden' && agent.hiddenInSlotId === ownHousing.id) continue;
       agent.status = 'hidden';
       agent.hiddenInSlotId = ownHousing.id;
@@ -702,38 +729,23 @@ export function tickCrewSimulation(
           }
         }
 
-        // If predator is flying (e.g. Veilfangs), roll for Snatch vs Strike
-        const canSnatch = def.isFlying && def.attackTarget === 'crew';
-        const isSnatch = canSnatch && random() < 0.40;
+        // DIRECT STRIKE (snatching removed Dec 9 2026: deck crew attacks always strike)
+        const isInstaKill = random() < config.instaKillChance;
+        const dmg = isInstaKill ? nearestTarget.hp : config.damageAmount;
+        nearestTarget.hp -= dmg;
 
-        if (isSnatch) {
-          // SNATCH ATTACK!
-          nearestTarget.status = 'snatched';
-          nearestTarget.snatchedByCreatureId = creature.id;
-          snatchedCount++;
+        if (isInstaKill || nearestTarget.hp <= 0) {
+          nearestTarget.hp = 0;
+          casualties++;
           logs.push({
-            text: `SNATCH: ${creature.name} swooped in and snatched ${nearestTarget.name || 'a crewmember'} from the deck!`,
+            text: `FATAL STRIKE: ${creature.name} struck and killed ${nearestTarget.name || 'a crewmember'} on deck!`,
             type: 'danger',
           });
         } else {
-          // DIRECT STRIKE
-          const isInstaKill = random() < config.instaKillChance;
-          const dmg = isInstaKill ? nearestTarget.hp : config.damageAmount;
-          nearestTarget.hp -= dmg;
-
-          if (isInstaKill || nearestTarget.hp <= 0) {
-            nearestTarget.hp = 0;
-            casualties++;
-            logs.push({
-              text: `FATAL STRIKE: ${creature.name} struck and killed ${nearestTarget.name || 'a crewmember'} on deck!`,
-              type: 'danger',
-            });
-          } else {
-            logs.push({
-              text: `${creature.name} injured ${nearestTarget.name || 'a crewmember'} on deck (${Math.round(nearestTarget.hp)}/${nearestTarget.maxHp} HP).`,
-              type: 'warn',
-            });
-          }
+          logs.push({
+            text: `${creature.name} injured ${nearestTarget.name || 'a crewmember'} on deck (${Math.round(nearestTarget.hp)}/${nearestTarget.maxHp} HP).`,
+            type: 'warn',
+          });
         }
       }
       // Crew sheltering in housing are not targeted: they are hurt only through their building

@@ -77,4 +77,9 @@ export const DEFAULT_DECK_PRESETS: DeckLoadoutPreset[] = ${JSON.stringify(data.d
 export default defineConfig({
   plugins: [react(), localPresetsPersistencePlugin()],
   base: './',
+  server: {
+    // The app autosaves these itself (/api/save-presets) and already holds the new values: don't reload the page.
+    // The Crew PDW worker imports the engine (→ presets.ts), and a worker can't hot-update, so a change used to reload.
+    watch: { ignored: ['**/src/data/presets.ts', '**/src/data/saved_presets.json'] },
+  },
 });

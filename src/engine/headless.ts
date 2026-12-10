@@ -44,6 +44,9 @@ export interface HeadlessRunOptions {
   /** Arm this many crew when combat starts (Personal Defence Kit in every utility slot; crew who can't reach a kit
    *  stay unarmed). Undefined = nobody is engaged. */
   armedCrew?: number;
+  /** End the run the moment the creature's aggression drops into Retreat (it has lost interest); the time is
+   *  `retreatSeconds`. Used by the No Weapons row of the Measured matrix. */
+  stopOnRetreat?: boolean;
 }
 
 export type HeadlessOutcome = 'killed' | 'escaped' | 'timeout';
@@ -67,6 +70,8 @@ export interface HeadlessRunResult {
   ammoUsed: number;
   crewArmed: number;         // crew actually engaged (armedCrew runs)
   armedLost: number;         // of those, killed or snatched
+  /** First time the creature's aggression fell into Retreat (lost interest / driven off), or null. */
+  retreatSeconds: number | null;
 }
 
 const DT = 1 / 60;
@@ -113,6 +118,7 @@ export function runHeadless(setup: HeadlessSetup, opts: HeadlessRunOptions): Hea
   let trips = 0;
   let wasTripped = false;
   let outcome: HeadlessOutcome = 'timeout';
+  let retreatAt: number | null = null;
   let escapedFlag = false;
   const origLog = e.addLog.bind(e);
   e.addLog = (text, type) => {
@@ -147,11 +153,17 @@ export function runHeadless(setup: HeadlessSetup, opts: HeadlessRunOptions): Hea
     }
     const c = e.creatures[0];
     if (firstHit === null && c && (c.hp + c.physicalArmor) < maxHp) firstHit = e.timeElapsed;
+    if (retreatAt === null && c && c.aggressionState === 'retreat') {
+      retreatAt = e.timeElapsed;
+      if (opts.stopOnRetreat) { outcome = 'escaped'; break; }
+    }
     peakTilt = Math.max(peakTilt, Math.abs(e.behemoth.tiltAngle));
     if (e.behemoth.accumulatorOverloaded && !wasTripped) trips++;
     wasTripped = e.behemoth.accumulatorOverloaded;
     if (e.creatures.length === 0) {
       outcome = escapedFlag ? 'escaped' : 'killed';
+      // A creature can drop into Retreat and flee within the same tick: count its escape as giving up
+      if (escapedFlag && retreatAt === null) retreatAt = e.timeElapsed;
       break;
     }
   }
@@ -177,6 +189,7 @@ export function runHeadless(setup: HeadlessSetup, opts: HeadlessRunOptions): Hea
     ammoUsed: ammo,
     crewArmed: armedIds.length,
     armedLost: armedIds.filter((id) => !e.crewAgents.some((a) => a.id === id)).length,
+    retreatSeconds: retreatAt === null ? null : Number(retreatAt.toFixed(1)),
   };
 }
 

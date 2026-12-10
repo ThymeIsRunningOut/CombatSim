@@ -18,7 +18,6 @@ export interface WeaponDef {
   aoe: number;             // Area of Effect radius (m); Chemical: lingering cloud radius
   aoeFalloff?: number;     // 0-1: share of AoE damage lost at the blast edge vs center for single targets (0 = none, default 0)
   airConeRadius?: number;  // Optional wider traverse cone (same units as coneRadius) used only against flying targets: AA mounts swivel up over the deck
-  pierceCount?: number;    // Beam: hits up to this many targets along its line (default 1); swarm members in a row
   oneTargetPerBurst?: boolean; // Beam: locks one target (one swarm member) per burst; the burst ends when it dies or slips out of reach
   // UE turret geometry (metric)
   coneRadius: number;      // Cone radius (m) at 1 m from the muzzle -> traverse half-angle = atan(coneRadius). 0 = fixed forward
@@ -260,7 +259,7 @@ export interface BehemothState {
   buildingSlots: BuildingSlot[];
   crew: number;              // Current living crew
   maxCrew: number;           // Starting crew quantity
-  crewMemberHp: number;      // Amount of health per crew member (default: 20 HP)
+  crewMemberHp: number;      // Amount of health per crew member (default: 100 HP)
   inCombat?: boolean;        // a creature hostile to the ship is hunting it (crew run / hide / fight)
   dangerousEvent?: DangerousEventType | null; // current dangerous event (main menu Start Storm), or none. Crew test only
   crewConfig: CrewSimulationConfig;

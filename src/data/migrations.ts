@@ -48,6 +48,11 @@ export function migrateWeaponToMetric(w: any): any {
  */
 export function mergeWeaponRange(w: any): any {
   if (!w || typeof w !== 'object') return w;
+  if ('pierceCount' in w) {
+    // Dec 10 2026: beam pierce removed (beams always stop at the first target)
+    w = { ...w };
+    delete w.pierceCount;
+  }
   if ('cooldownDuration' in w || 'cooldown' in w) {
     // Dec 2026: no rest timer between bursts (the recharge is the gap) and no stored shot interval (1 / fireRate)
     w = { ...w };

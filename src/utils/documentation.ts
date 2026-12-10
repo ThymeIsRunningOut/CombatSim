@@ -37,7 +37,6 @@ function weaponTable(weapons: WeaponDef[]): string {
     const special = [
       w.trajectory === 'Arch' ? 'arching shell' : null,
       w.aoe ? `AoE ${w.aoe} m` : null,
-      w.damageType === 'Energy' ? `pierces ${w.pierceCount ?? 1}` : null,
     ].filter(Boolean).join(', ') || '—';
     return `| **${cell(w.name)}** | ${w.damageType} | ${dmg} | ${w.damageType === 'Physical' ? `${w.fireRate}/s` : 'beam'} | ${burst} | ${w.damageType === 'Energy' ? 'instant' : num(w.projectileSpeed, ' m/s')} | ${num(w.turnSpeed, ' °/s')} | ${num(w.distance, ' m')} | ${special} |`;
   });
@@ -156,22 +155,22 @@ ${creatureTable(creatures)}
 
 - **Dreadlot** (demo): armored siege ram. Lines up beside the nearest flank, dashes and rams the hull (tilts the ship 10–15°), then **slides under the keel**, surfaces on the far side and comes back from there, so rams alternate port and starboard. Enraged phase: heavier ram. Best counter: Photon (beams ignore its armor). Inefficient: Gatling (only 1 damage per round on its armor).
 - **Aetherfin** (demo): energy parasite. Circles the ship charging (diving in and out), then latches alongside the hull and drains several buildings or weapon mounts at once, with a chance to stun them. Shrugs off most beam damage. Best counter: Grenade Launcher. Inefficient: Photon.
-- **Veilfangs** (demo): flying swarm that arrives in **waves**; the next wave flies in when the current one is half gone. Flocks around the ship, scatters when hit, and sends squads diving at buildings and crew (flyers can snatch crewmembers). Best counter: Gatling. Inefficient: Photon (its beam only passes through a bat or two).
+- **Veilfangs** (demo): flying swarm that arrives in **waves**; the next wave flies in when the current one is half gone. Flocks around the ship, scatters when hit, and sends squads diving at buildings and crew. Best counter: Gatling. Inefficient: Photon (its beam only passes through a bat or two).
 - **Thunder Leviarch** (full roster): hit-and-run apex. Stalks in a figure-8, breaches over the deck to fire spike volleys at buildings and the hull, scrapes the keel with its tail, sidesteps most slow shells, and Dodges (a short circling dash) when a heavy hit lands. Best counter: Gatling. Inefficient: Grenade Launcher.
 
 ## 7. Weapons & the deck
 
 ${weaponTable(weapons)}
 
-- **Mounts**: 4 on the port side, 4 on starboard (on the grey sponson bays), 2 on the stern (empty by default). Each mount turns inside its **cone** (Cone Radius 1.0 = ±45° from facing straight out) and has 250 HP.
+- **Mounts**: 4 on the port side, 4 on starboard (on the grey sponson bays), 2 on the stern (empty by default). Each mount turns inside its **cone** (Cone Radius 1.0 = ±45° from facing straight out) and has 500 HP.
 - **Power**: every weapon draws power; beams and sprays only while firing. Too much draw trips the grid and the guns stop.
 - Weapon values above come from the saved presets; open **Tuning → Weapons** for the live numbers.
 
 ## 8. Crew & buildings
-- **Crew**: 50 crewmembers, 20 HP each, on the flight deck. No stance buttons: when no creature is hunting the ship, crew wander the deck. In combat, crew you **engage** (each spends one Personal Defence Kit charge from their workplace or housing, good for one fight) shoot rifles at creatures near the deck; other crew with housing hide there (they take a quarter of the damage the building takes, and are thrown out if it collapses); crew without housing run around the deck, away from creatures.
+- **Crew**: 50 crewmembers, 100 HP each, on the flight deck. No stance buttons: when no creature is hunting the ship, crew wander the deck. In combat, crew you **engage** (each spends one Personal Defence Kit charge from their workplace or housing, good for one fight) shoot rifles at creatures near the deck; other crew with housing hide there (they take no damage while it stands, and come out onto the deck if it collapses); crew without housing run around the deck, away from creatures.
 - **Storm** (main menu **Start Storm**): every crew member with housing shelters there, even armed crew in combat; they come back out when the storm ends.
 - **Creature attacks on crew**: squads and strikes on crew, plus deck attacks every few seconds per creature (set per creature: "Deck crew attack every").
-- **Buildings**: 8 slots on the flight deck — housing, jobs (workshops, factories, plants, labs), services (mess, medical, training, social) and energy (generators, reactors). 100–240 HP each; destroyed buildings stop working.
+- **Buildings**: 8 slots on the flight deck — housing, jobs (workshops, factories, plants, labs), services (mess, medical, training, social) and energy (generators, reactors). 500 HP each; destroyed buildings stop working.
 
 ## 9. TTK matrix & measuring
 - **Formula** (default): a quick one-turret estimate. Colours compare each weapon with the fastest one for that creature. Good for a first look; it can't follow behaviors like ramming or dodging well.

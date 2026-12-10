@@ -569,7 +569,7 @@ export const CrewManagementModal: React.FC<{
                 <div className="flex justify-between text-slate-400"><span>Unhoused</span><span className="text-slate-200 font-mono">{agents.filter((a) => !a.assignedHousingSlotId).length}</span></div>
                 <div className="flex justify-between text-slate-400"><span>Ship</span><span className={engine.behemoth.inCombat ? 'text-rose-300 uppercase' : 'text-cyan-300 uppercase'}>{engine.behemoth.inCombat ? 'In combat' : 'Calm'}</span></div>
                 <div className="text-slate-500 leading-snug">
-                  Click a crew member to inspect them; drag portraits between buildings. In combat, housed crew shelter in their housing (75% less damage),
+                  Click a crew member to inspect them; drag portraits between buildings. In combat, housed crew shelter in their housing (safe until it collapses),
                   unhoused crew run around the deck, and crew you engage spend a Personal Defence Kit charge to fight.
                 </div>
               </div>
