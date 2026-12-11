@@ -42,7 +42,7 @@ export const STAT_HELP: Record<string, string> = {
   'creature.underwaterInterval': 'How long the creature stays submerged in its dive cycle (s). Submerged creatures take 65% less damage.',
   'creature.surfaceInterval': 'How long it stays at the surface between dives (s).',
   'creature.strikeDamageRate': 'Base damage of a strike or ram. Behavior nodes with their own Damage value override it (Dreadlot ram nodes, Veilfangs squad strike).',
-  'creature.crewAttackInterval': 'Seconds between the creature\'s attacks on deck crew while it is over or near the deck (always a strike; snatching was removed).',
+  'creature.crewAttackInterval': 'Seconds between the creature\'s attacks on deck crew while it is over or near the deck (always a strike; snatching was removed). 0 = off.',
   'creature.attackTargets': 'What the creature may attack: hull, buildings (incl. weapon mounts) and/or crew, at the same time.',
   'creature.pursueStyle': 'Standard Charge: approaches and strikes. Orbit + Drain: circles the ship charging, then latches on under the keel and drains buildings.',
   'creature.isFlying': 'Layer the creature moves in: under water or flying. Flying creatures can be shot by crew PDWs and the anti-air cone.',
@@ -55,6 +55,8 @@ export const STAT_HELP: Record<string, string> = {
   'creature.spikeCount': 'Spikes per volley. Each spike picks a random target among the hull and living deck buildings.',
   'creature.spikeDamage': 'Damage per spike that hits a deck building.',
   'creature.spikeHullDamage': 'Damage per spike that hits the hull.',
+  'creature.spikeCrewChance': 'Chance that each spike of a volley hits a random crew member out on deck instead of the hull or a building. Crew sheltering in housing can\'t be hit.',
+  'creature.spikeCrewDamage': 'Damage of a spike that hits a crew member.',
   'creature.scrapeCausesTilt': 'Whether the keel scrape also tilts the ship.',
   'creature.dodgeChance': 'Sidestep: chance to sidestep a projectile slower than itself. Hurts slow shells (Grenade) most.',
   'creature.dodgeReactionTime': 'Delay before the creature reacts to an incoming shot (s).',
@@ -65,7 +67,7 @@ export const STAT_HELP: Record<string, string> = {
   'creature.depthsDuration': 'Orbit + Drain: time in the depths per interval while charging (s).',
   'creature.attackDuration': 'Orbit + Drain: how long one drain attack under the keel lasts (s).',
   'creature.drainTargetCount': 'Buildings / mounts drained at once. Missing targets drain Behemoth systems (hull) instead.',
-  'creature.drainRatePct': 'Share of each drained target\'s max HP lost per second.',
+  'creature.drainHpPerSec': 'HP each drained target (building or weapon mount) loses per second. With fewer active targets it drains fewer; it never drains the hull.',
   'creature.drainStunCount': 'Drained targets that roll for a stun each second.',
   'creature.drainStunChance': 'Chance per second that a drained target is stunned.',
   'creature.drainStunDuration': 'How long a drain stun lasts (s).',
@@ -97,6 +99,7 @@ export const STAT_HELP: Record<string, string> = {
   // ---- Combat config ----
   'combat.underwaterDamageReduction': 'Damage cut for anything submerged, applied before Armor Class. 0.65 = submerged targets take 35%.',
   'combat.overdrivePowerDraw': 'Extra power the Behemoth draws at 15 kts Overdrive (kW).',
+  'combat.hullHp': 'Behemoth hull integrity (max hull HP). Changing it mid-fight keeps the share of hull already lost.',
   'combat.aoeHullSafety': 'Shells and clouds hold fire when the blast would reach the Behemoth\'s own hull.',
 
   // ---- Crew ----

@@ -114,7 +114,6 @@ export interface BehaviorNode {
   depthsInterval?: number;    // sec
   stageDuration?: number;     // sec
   drainTargetCount?: number;  // default 4
-  drainRatePct?: number;      // default 4% / sec
   stunChance?: number;        // default 0.10 / sec
   stunDuration?: number;      // default 10s
   energyWeightDivisor?: number; // default 4

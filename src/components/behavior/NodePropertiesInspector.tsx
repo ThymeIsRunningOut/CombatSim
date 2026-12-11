@@ -1245,21 +1245,6 @@ export const NodePropertiesInspector: React.FC<NodePropertiesInspectorProps> = (
               </div>
               <div>
                 <div className="flex justify-between text-[11px] mb-1">
-                  <span className="text-slate-400">Drain Rate (% HP / sec)</span>
-                  <span className="text-purple-400 font-bold">{node.drainRatePct ?? 4}% / s</span>
-                </div>
-                <input
-                  type="range"
-                  min="1"
-                  max="15"
-                  step="1"
-                  value={node.drainRatePct ?? 4}
-                  onChange={(e) => updateParam('drainRatePct', Number(e.target.value))}
-                  className="w-full accent-purple-400"
-                />
-              </div>
-              <div>
-                <div className="flex justify-between text-[11px] mb-1">
                   <span className="text-slate-400">Stun Chance / Second</span>
                   <span className="text-amber-400 font-bold">{Math.round((node.stunChance ?? 0.10) * 100)}%</span>
                 </div>

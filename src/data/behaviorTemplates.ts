@@ -7,8 +7,7 @@ export const DEFAULT_BEHAVIOR_TEMPLATES: Record<string, CreatureBehaviorTree> = 
     name: 'Dreadlot: Titan Ramming & Hull Breach',
     description: 'Relentless forward momentum: charges Behemoth hull to deliver devastating ram impulses, followed by tactical disengage and repeated bull-rush cycles.',
     states: [
-      { id: 'state_ram', name: 'Aggressive Ram Phase', isInitial: true, priority: 1, color: '#ef4444', entryNodeId: 'node_d1' },
-      { id: 'state_enraged', name: 'Enraged Bull-Rush Phase', isInitial: false, priority: 5, color: '#b91c1c', entryNodeId: 'node_d6' }
+      { id: 'state_ram', name: 'Aggressive Ram Phase', isInitial: true, priority: 1, color: '#ef4444', entryNodeId: 'node_d1' }
     ],
     nodes: [
       {
@@ -45,7 +44,7 @@ export const DEFAULT_BEHAVIOR_TEMPLATES: Record<string, CreatureBehaviorTree> = 
         x: 120,
         y: 340,
         stateId: 'state_ram',
-        damage: 125,
+        damage: 300,
         damageType: 'Physical',
         cooldown: 0.4,
         nextNodeId: 'node_d4'
@@ -62,45 +61,6 @@ export const DEFAULT_BEHAVIOR_TEMPLATES: Record<string, CreatureBehaviorTree> = 
         distanceMode: 'hull',
         minDistance: 400,
         nextNodeId: 'node_d1'
-      },
-      // Enraged phase nodes
-      {
-        id: 'node_d6',
-        type: 'approach',
-        category: 'action',
-        name: 'Enraged Line Up & Charge',
-        x: 480,
-        y: 100,
-        stateId: 'state_enraged',
-        speed: 142,
-        minDistance: 76.9,
-        nextNodeId: 'node_d7'
-      },
-      {
-        id: 'node_d7',
-        type: 'deal_damage',
-        category: 'action',
-        name: 'Devastating Heavy Ram',
-        x: 480,
-        y: 220,
-        stateId: 'state_enraged',
-        damage: 170,
-        damageType: 'Physical',
-        cooldown: 0.4,
-        nextNodeId: 'node_d8'
-      },
-      {
-        id: 'node_d8',
-        type: 'retreat',
-        category: 'action',
-        name: 'Short Burst Disengage',
-        x: 480,
-        y: 340,
-        stateId: 'state_enraged',
-        speed: 82,
-        distanceMode: 'hull',
-        minDistance: 350,
-        nextNodeId: 'node_d6'
       }
     ],
     connections: [
@@ -108,10 +68,7 @@ export const DEFAULT_BEHAVIOR_TEMPLATES: Record<string, CreatureBehaviorTree> = 
       { id: 'c_d2_d3', sourceNodeId: 'node_d2', sourceHandle: 'true', targetNodeId: 'node_d3' },
       { id: 'c_d2_d1', sourceNodeId: 'node_d2', sourceHandle: 'false', targetNodeId: 'node_d1' },
       { id: 'c_d3_d4', sourceNodeId: 'node_d3', sourceHandle: 'next', targetNodeId: 'node_d4' },
-      { id: 'c_d4_d1', sourceNodeId: 'node_d4', sourceHandle: 'next', targetNodeId: 'node_d1' },
-      { id: 'c_d6_d7', sourceNodeId: 'node_d6', sourceHandle: 'next', targetNodeId: 'node_d7' },
-      { id: 'c_d7_d8', sourceNodeId: 'node_d7', sourceHandle: 'next', targetNodeId: 'node_d8' },
-      { id: 'c_d8_d6', sourceNodeId: 'node_d8', sourceHandle: 'next', targetNodeId: 'node_d6' }
+      { id: 'c_d4_d1', sourceNodeId: 'node_d4', sourceHandle: 'next', targetNodeId: 'node_d1' }
     ]
   },
 
@@ -205,7 +162,7 @@ export const DEFAULT_BEHAVIOR_TEMPLATES: Record<string, CreatureBehaviorTree> = 
         y: 200,
         stateId: 'state_group_assault',
         crewAttackChance: 0.3,
-        damage: 3.25,
+        damage: 1,
         nextNodeId: 'node_v_post_scatter'
       },
       {
@@ -609,7 +566,6 @@ export const DEFAULT_BEHAVIOR_TEMPLATES: Record<string, CreatureBehaviorTree> = 
         stateId: 'state_attacking',
         duration: 7,
         drainTargetCount: 4,
-        drainRatePct: 4,
         stunChance: 0.10,
         stunDuration: 10,
         energyWeightDivisor: 4,

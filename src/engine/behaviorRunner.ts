@@ -1496,7 +1496,7 @@ export function tickCreatureBehavior(
                 target: targetCrew ? 'crew' : 'buildings',
                 targetSlotId: grp.targetSlotId || undefined,
                 isCrewStrike: targetCrew,
-                damage: strikeDmg / Math.max(1, grp.entityIndices.length), // no rounding: small per-unit damage must still count
+                damage: strikeDmg, // per bat (Dec 10 2026: was the squad's damage split among its bats)
                 stunChance: def.strikeStunChance || 0.1,
                 stunDuration: def.strikeStunDuration || 1.5,
                 ramMass: 0.5,
@@ -1820,7 +1820,7 @@ export function tickCreatureBehavior(
                   target: targetCrew ? 'crew' : (slot ? 'buildings' : 'hull'),
                   targetSlotId: grp.targetSlotId || undefined,
                   isCrewStrike: targetCrew,
-                  damage: strikeDmg / Math.max(1, grp.entityIndices.length), // no rounding: small per-unit damage must still count
+                  damage: strikeDmg, // per bat (Dec 10 2026: was the squad's damage split among its bats)
                   stunChance: def.strikeStunChance || 0.1,
                   stunDuration: def.strikeStunDuration || 1.5,
                   ramMass: 0.5,

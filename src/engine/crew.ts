@@ -692,6 +692,8 @@ export function tickCrewSimulation(
     if (!creatureAttackTargets(def).has('crew')) {
       continue;
     }
+    // crewAttackInterval 0 = no timed deck crew attack (e.g. the Leviarch hits crew with its spikes instead)
+    if (def.crewAttackInterval === 0) continue;
 
     // Creature must be in striking / hovering distance of deck
     const distToBehemothCenter = distance(creature.x, creature.y, vesselCenter.x, vesselCenter.y);

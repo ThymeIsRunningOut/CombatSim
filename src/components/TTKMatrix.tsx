@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { coneHalfAngleDeg } from '../engine/weapons';
-import { CombatConfig, WeaponDef, CreatureDef, TTKResult, TTKThresholds, HateMatrix, DeckLoadoutPreset } from '../types/combat';
+import { CombatConfig, WeaponDef, CreatureDef, TTKResult, TTKThresholds, HateMatrix, DeckLoadoutPreset, BuildingDef, CrewSimulationConfig } from '../types/combat';
+import { DeckLayoutEntry } from '../engine/deckGrid';
+import { DamageInfographic } from './DamageInfographic';
 import { CreatureBehaviorTree } from '../types/behavior';
 import { MeasuredMatrix, runMeasuredMatrix, measuredFingerprint, cellKey, measuredFightCount, estimateGiveUpSeconds, MEASURED_RULES_VERSION, MEASURED_SEEDS, MEASURED_MAX_SECONDS, MEASURED_TURN_DEG_PER_S, MEASURED_SPEED_KTS } from '../engine/measuredMatrix';
 import { generateTTKMatrix, DEFAULT_TTK_THRESHOLDS, RATIO_BANDS, formatShotsToKill } from '../engine/analytics';
@@ -18,6 +20,10 @@ interface TTKMatrixProps {
   hateMatrix?: HateMatrix;
   getBehaviorTrees?: () => Record<string, CreatureBehaviorTree>;
   deckPresets?: DeckLoadoutPreset[];
+  /** Damage tab (full view): crew, buildings and deck layout for the crew-simulated damage runs. */
+  buildings?: BuildingDef[];
+  crewConfig?: CrewSimulationConfig;
+  deckLayout?: DeckLayoutEntry[] | null;
 }
 
 const MEASURED_STORAGE_KEY = 'combatsim_measured_ttk_v1';
@@ -41,7 +47,12 @@ export const TTKMatrix: React.FC<TTKMatrixProps> = ({
   hateMatrix,
   getBehaviorTrees,
   deckPresets = [],
+  buildings,
+  crewConfig,
+  deckLayout = null,
 }) => {
+  // Full view only: the Damage tab (infographic) replaces the matrix
+  const [showDamage, setShowDamage] = useState(false);
   // The full TTK tab opens on Measured (the reference); the compact Tuning side panel has no Measured tab, so it keeps Sim
   const [matrixMode, setMatrixMode] = useState<'simulated' | 'theoretical' | 'measured'>(isCompact ? 'simulated' : 'measured');
 
@@ -585,9 +596,9 @@ export const TTKMatrix: React.FC<TTKMatrixProps> = ({
             <div className="flex bg-slate-900/90 p-1 rounded-xl border border-slate-800 text-xs font-mono">
               <button
                 type="button"
-                onClick={() => setMatrixMode('measured')}
+                onClick={() => { setMatrixMode('measured'); setShowDamage(false); }}
                 className={`px-3 py-1 rounded-lg font-bold flex items-center gap-1.5 transition-all ${
-                  matrixMode === 'measured'
+                  !showDamage && matrixMode === 'measured'
                     ? 'bg-violet-500 text-slate-950 shadow-md shadow-violet-500/20'
                     : 'text-slate-400 hover:text-slate-200'
                 }`}
@@ -598,9 +609,9 @@ export const TTKMatrix: React.FC<TTKMatrixProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => setMatrixMode('simulated')}
+                onClick={() => { setMatrixMode('simulated'); setShowDamage(false); }}
                 className={`px-3 py-1 rounded-lg font-bold flex items-center gap-1.5 transition-all ${
-                  matrixMode === 'simulated'
+                  !showDamage && matrixMode === 'simulated'
                     ? 'g-tab-active'
                     : 'text-slate-400 hover:text-slate-200'
                 }`}
@@ -610,9 +621,9 @@ export const TTKMatrix: React.FC<TTKMatrixProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => setMatrixMode('theoretical')}
+                onClick={() => { setMatrixMode('theoretical'); setShowDamage(false); }}
                 className={`px-3 py-1 rounded-lg font-bold flex items-center gap-1.5 transition-all ${
-                  matrixMode === 'theoretical'
+                  !showDamage && matrixMode === 'theoretical'
                     ? 'g-tab-active'
                     : 'text-slate-400 hover:text-slate-200'
                 }`}
@@ -620,9 +631,24 @@ export const TTKMatrix: React.FC<TTKMatrixProps> = ({
               >
                 <span>📐 Pure Benchmark</span>
               </button>
+              {crewConfig && buildings && (
+                <button
+                  type="button"
+                  onClick={() => setShowDamage(true)}
+                  className={`px-3 py-1 rounded-lg font-bold flex items-center gap-1.5 transition-all ${
+                    showDamage ? 'bg-cyan-500 text-slate-950 shadow-md shadow-cyan-500/20' : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                  title="Infographic: HP pools and the average damage each creature deals per efficiency band, and before it gets bored"
+                >
+                  <span>📊 Damage</span>
+                </button>
+              )}
             </div>
           </div>
 
+          {showDamage ? (
+            <p className="text-xs text-slate-400 mt-1">HP pools of the ship and the average damage each creature deals per encounter: with its efficient, semi-efficient and inefficient weapon, and with no weapons until it gets bored.</p>
+          ) : (
           <p className="text-xs text-slate-400 mt-1">
             {matrixMode === 'simulated'
               ? 'Estimate: one turret, average arc coverage and behaviour factors. Fast to update; check it against Measured.'
@@ -631,10 +657,11 @@ export const TTKMatrix: React.FC<TTKMatrixProps> = ({
               : 'Stationary line-of-sight benchmark assuming uninterrupted firing uptime and zero line-of-sight obstruction.'}
             {' '}Efficiency ratings: <span className="text-emerald-400 font-bold">Green (Efficient)</span>, <span className="text-yellow-400 font-bold">Yellow (Semi-Efficient)</span>, and <span className="text-rose-400 font-bold">Red (Inefficient)</span>.
           </p>
+          )}
         </div>
 
         {/* Dynamic Threshold Adjustment & Legend */}
-        <div className="flex flex-wrap items-center justify-between gap-4 bg-slate-900/90 border border-slate-800 p-3 px-4 rounded-xl">
+        <div className={`flex flex-wrap items-center justify-between gap-4 bg-slate-900/90 border border-slate-800 p-3 px-4 rounded-xl ${showDamage ? 'hidden' : ''}`}>
           <div className="flex flex-wrap items-center gap-3 text-xs font-mono">
             <div className="flex bg-slate-950 p-0.5 rounded-lg border border-slate-800">
               {(['ratio', 'fixed'] as const).map((m) => (
@@ -702,6 +729,20 @@ export const TTKMatrix: React.FC<TTKMatrixProps> = ({
         </div>
       </div>
 
+      {showDamage && crewConfig && buildings ? (
+        <DamageInfographic
+          weapons={weapons}
+          creatures={creatures}
+          buildings={buildings}
+          crewConfig={crewConfig}
+          deckLayout={deckLayout}
+          hateMatrix={hateMatrix}
+          combatConfig={combatConfig}
+          trees={trees}
+          deckPresets={deckPresets}
+        />
+      ) : (
+      <>
       {/* Measured matrix controls */}
       {(matrixMode === 'measured' || measured) && (
         <div className="mb-3 flex flex-wrap items-center gap-3 text-xs font-mono bg-violet-950/20 border border-violet-900/50 rounded-xl px-4 py-2">
@@ -1002,6 +1043,8 @@ export const TTKMatrix: React.FC<TTKMatrixProps> = ({
             </div>
           </div>
         </div>
+      )}
+      </>
       )}
       {footer && <div className="mt-6">{footer}</div>}
     </div>

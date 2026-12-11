@@ -72,6 +72,14 @@ export interface HeadlessRunResult {
   armedLost: number;         // of those, killed or snatched
   /** First time the creature's aggression fell into Retreat (lost interest / driven off), or null. */
   retreatSeconds: number | null;
+  /** Exact HP lost per pool over the run (Dec 10 2026, Damage tab): sums of max - current at the end, so
+   *  overkill is not counted and crew strikes never count as building damage. Crew = HP lost incl. the dead. */
+  hullHpLost: number;
+  buildingHpLost: number;
+  mountHpLost: number;
+  crewHpLost: number;
+  /** The ship's pools at the start of the run (real hull max, before headless makes it unsinkable). */
+  pools: { hull: number; buildingCount: number; buildingHp: number; mountCount: number; mountHp: number; crewCount: number; crewHp: number };
 }
 
 const DT = 1 / 60;
@@ -107,6 +115,19 @@ export function runHeadless(setup: HeadlessSetup, opts: HeadlessRunOptions): Hea
   let armedIds: string[] = [];
   e.crewSimEnabled = opts.simulateCrew ?? true;
   e.behemoth.dangerousEvent = null; // headless / Measured runs never have a dangerous event (storm: crew test only)
+  const realHullMax = e.behemoth.maxHullHp;
+  const liveBuildings0 = e.behemoth.buildingSlots.filter((b) => b.building);
+  const liveMounts0 = e.behemoth.slots.filter((w) => w.weapon);
+  const crewHp0 = e.crewAgents.reduce((a, c) => a + c.hp, 0);
+  const pools = {
+    hull: realHullMax,
+    buildingCount: liveBuildings0.length,
+    buildingHp: liveBuildings0.reduce((a, b) => a + b.maxHealth, 0),
+    mountCount: liveMounts0.length,
+    mountHp: liveMounts0.reduce((a, w) => a + w.maxHealth, 0),
+    crewCount: e.crewAgents.length,
+    crewHp: crewHp0,
+  };
   const hull0 = e.behemoth.maxHullHp = 1e9;
   e.behemoth.hullHp = hull0; // never sink: measure damage over the whole engagement
   e.spawnCreature(opts.creatureId, true, undefined, opts.swarmTierId);
@@ -190,6 +211,11 @@ export function runHeadless(setup: HeadlessSetup, opts: HeadlessRunOptions): Hea
     crewArmed: armedIds.length,
     armedLost: armedIds.filter((id) => !e.crewAgents.some((a) => a.id === id)).length,
     retreatSeconds: retreatAt === null ? null : Number(retreatAt.toFixed(1)),
+    hullHpLost: Math.round(hullDamage),
+    buildingHpLost: Math.round(e.behemoth.buildingSlots.filter((b) => b.building).reduce((a, b) => a + Math.max(0, b.maxHealth - b.health), 0)),
+    mountHpLost: Math.round(e.behemoth.slots.filter((w) => w.weapon).reduce((a, w) => a + Math.max(0, w.maxHealth - w.health), 0)),
+    crewHpLost: Math.round(crewHp0 - e.crewAgents.reduce((a, c) => a + Math.max(0, c.hp), 0)),
+    pools,
   };
 }
 

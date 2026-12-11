@@ -103,7 +103,6 @@ export const DEFAULT_WEAPONS: WeaponDef[] = [
 export const DEFAULT_CREATURES: CreatureDef[] = [
   {
     "id": "thunder_leviarch",
-    "calmRatePerMin": 5,
     "name": "Thunder Leviarch",
     "description": "Fast hit-and-run predator that hides underwater, breaches to rain spike volleys on the hull and deck buildings, and keel-scrapes the hull with its tail from below.",
     "hp": 2460,
@@ -122,19 +121,19 @@ export const DEFAULT_CREATURES: CreatureDef[] = [
     "strikeDuration": 1,
     "strikeCooldown": 3.2,
     "strikeDamageRate": 45,
-    "strikeStunChance": 0.4,
+    "strikeStunChance": 0,
     "strikeStunDuration": 2,
     "strikeRamMass": 9,
     "canShootDeck": true,
     "spikeCount": 5,
-    "spikeDamage": 14.6,
+    "spikeDamage": 100,
     "scrapeCausesTilt": false,
     "dodgeChance": 0.95,
     "dodgeReactionTime": 0.15,
     "dodgeSpeedMultiplier": 3,
     "deckAttackRange": 692.3,
     "attackTarget": "hull",
-    "spikeHullDamage": 15,
+    "spikeHullDamage": 100,
     "attackTargets": [
       "hull",
       "buildings",
@@ -146,16 +145,18 @@ export const DEFAULT_CREATURES: CreatureDef[] = [
     "locomotionType": "flying",
     "emoji": "🦈",
     "crowdDispersion": 32,
-    "aggressionStart": 80,
-    "crewAttackInterval": 120,
+    "aggressionStart": 100,
+    "crewAttackInterval": 0,
     "spookDamage": 25,
     "spookRadiusM": 700,
     "spookDuration": 3,
-    "spookSpeedMultiplier": 1.03
+    "spookSpeedMultiplier": 1.03,
+    "calmRatePerMin": 5,
+    "spikeCrewChance": 0.2,
+    "spikeCrewDamage": 50
   },
   {
     "id": "dreadlot",
-    "calmRatePerMin": 5,
     "name": "Dreadlot",
     "description": "Armored sea titan. High physical armor class and ramming mass causing devastating hull tilt impulses and capsizing risk.",
     "hp": 8000,
@@ -172,7 +173,7 @@ export const DEFAULT_CREATURES: CreatureDef[] = [
     "chargeWindup": 0.8,
     "strikeDuration": 0.8,
     "strikeCooldown": 5,
-    "strikeDamageRate": 125,
+    "strikeDamageRate": 300,
     "strikeStunChance": 0.35,
     "strikeStunDuration": 2.2,
     "strikeRamMass": 28,
@@ -191,11 +192,11 @@ export const DEFAULT_CREATURES: CreatureDef[] = [
     "crowdDispersion": 32,
     "aggressionStart": 100,
     "ramTiltMinDeg": 10,
-    "ramTiltMaxDeg": 15
+    "ramTiltMaxDeg": 15,
+    "calmRatePerMin": 5
   },
   {
     "id": "veilfangs",
-    "calmRatePerMin": 5,
     "name": "Veilfangs",
     "description": "Rapid swarmers weak to fast multi-shot weapons like the Gatling Gun. Individually fragile; single-target beams cannot wipe clusters.",
     "hp": 50,
@@ -213,7 +214,7 @@ export const DEFAULT_CREATURES: CreatureDef[] = [
     "chargeWindup": 1.2,
     "strikeDuration": 0.5,
     "strikeCooldown": 2,
-    "strikeDamageRate": 1.37,
+    "strikeDamageRate": 1,
     "strikeStunChance": 0.05,
     "strikeStunDuration": 0.5,
     "strikeRamMass": 1,
@@ -231,7 +232,7 @@ export const DEFAULT_CREATURES: CreatureDef[] = [
     "dodgeChance": 0.7,
     "dodgeReactionTime": 0.1,
     "dodgeSpeedMultiplier": 3.5,
-    "aggressionStart": 80,
+    "aggressionStart": 100,
     "waveCount": 3,
     "waveTriggerPct": 0.5,
     "crewAttackInterval": 20,
@@ -247,17 +248,17 @@ export const DEFAULT_CREATURES: CreatureDef[] = [
         "name": "Greater Swarm",
         "quantity": 75
       }
-    ]
+    ],
+    "calmRatePerMin": 5
   },
   {
     "id": "aetherfin",
-    "calmRatePerMin": 5,
     "name": "Aetherfin",
     "description": "Bioluminescent aquatic predator with crystalline energy-deflecting scales (96% energy resistance), low armor class, vulnerable to concussive explosives.",
     "hp": 1850,
     "physicalArmor": 1500,
     "armorClass": 4,
-    "energyResistance": 0.96,
+    "energyResistance": 0.92,
     "quantity": 1,
     "movementSpeed": 12,
     "acceleration": 56,
@@ -283,7 +284,6 @@ export const DEFAULT_CREATURES: CreatureDef[] = [
     "depthsDuration": 3,
     "attackDuration": 7,
     "drainTargetCount": 4,
-    "drainRatePct": 0.45,
     "drainStunChance": 0.1,
     "drainStunDuration": 10,
     "drainStunCount": 1,
@@ -296,7 +296,9 @@ export const DEFAULT_CREATURES: CreatureDef[] = [
     "aggroRadiusMeters": 1500,
     "crowdDispersion": 32,
     "retreatDistanceM": 3000,
-    "aggressionStart": 80
+    "aggressionStart": 100,
+    "calmRatePerMin": 5,
+    "drainHpPerSec": 5
   }
 ];
 
@@ -875,7 +877,8 @@ export const DEFAULT_HATE_MATRIX: HateMatrix = {
 export const DEFAULT_COMBAT_CONFIG: CombatConfig = {
   "underwaterDamageReduction": 0.65,
   "overdrivePowerDraw": 1000,
-  "aoeHullSafety": true
+  "aoeHullSafety": true,
+  "hullHp": 10000
 };
 
 export const DEFAULT_FLEET_SPECIES: FleetSpeciesDef[] = [

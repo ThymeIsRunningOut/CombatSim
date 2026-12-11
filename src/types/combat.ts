@@ -55,6 +55,7 @@ export interface CombatConfig {
   underwaterDamageReduction: number; // 0-1: damage reduction for any entity hit while submerged
   overdrivePowerDraw?: number;       // kW the engine draws at full Overdrive (15 kts); scales from 0 at cruise (10 kts). Default 1000
   aoeHullSafety?: boolean;           // Area weapons hold fire when their blast (aoe radius) would reach the own hull (default true)
+  hullHp?: number;                   // Behemoth max hull integrity (default 10000, Dec 11 2026)
 }
 
 /** Behavior state derived from the aggression meter. */
@@ -184,6 +185,8 @@ export interface CreatureDef {
   // spook the creature can't be spooked again until it has made its next attack: the player can't spook-lock it
   ramTiltMinDeg?: number;        // Ram: list the ship reaches from upright, random between min and max (deg). Unset = from ram mass x speed
   ramTiltMaxDeg?: number;
+  spikeCrewChance?: number;      // Spike volley: 0-1 chance per spike to hit a crew member out on deck instead (Dec 10 2026)
+  spikeCrewDamage?: number;      // Spike volley: damage of a spike that hits a crew member (default 30)
   spikeHullDamage?: number;      // Spike volley: damage of a spike that hits the hull (default: spikeDamage, which spikes deal to buildings)
   // 'orbit_drain' = Aetherfin-style Pursue: Charging (orbit, surface/depths cycle) then Attacking (drain buildings)
   pursueStyle?: 'default' | 'orbit_drain';
@@ -192,7 +195,8 @@ export interface CreatureDef {
   depthsDuration?: number;        // s per depths interval while charging (default 3)
   attackDuration?: number;        // s, Attacking stage length (default 10)
   drainTargetCount?: number;      // buildings drained at once (default 4)
-  drainRatePct?: number;          // % of building max HP lost per second (default 4)
+  drainHpPerSec?: number;         // HP each drained target loses per second (Dec 10 2026; replaces drainRatePct)
+  drainRatePct?: number;          // legacy: % of max HP per second, used only when drainHpPerSec is missing
   drainStunChance?: number;       // 0-1 chance per second that one drained building is stunned (default 0.10)
   drainStunDuration?: number;     // s a stunned building stays inactive (default 10)
   drainStunCount?: number;        // drained buildings that roll for stun each second (default 1)

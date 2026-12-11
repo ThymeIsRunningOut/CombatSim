@@ -117,6 +117,9 @@ export interface CombatStatsSummary {
   creaturesEscaped?: number;
 }
 
+/** Behemoth hull integrity when Tuning has no value (combatConfig.hullHp). */
+export const DEFAULT_HULL_HP = 10000;
+
 export class SimulationEngine {
   behemoth: BehemothState;
   creatures: CreatureRuntimeInstance[];
@@ -263,8 +266,8 @@ export class SimulationEngine {
     }
 
     this.behemoth = {
-      maxHullHp: 5000,
-      hullHp: 5000,
+      maxHullHp: DEFAULT_HULL_HP,
+      hullHp: DEFAULT_HULL_HP,
       hullArmor: 2500,
       engineHp: DEFAULT_ENGINE_HP,
       maxEngineHp: DEFAULT_ENGINE_HP,
@@ -585,6 +588,14 @@ export class SimulationEngine {
 
   setCombatConfig(config: CombatConfig) {
     this.combatConfig = { ...DEFAULT_COMBAT_CONFIG, ...(config || {}) };
+    // Hull integrity from Tuning: keep the current damage share when the max changes
+    const hullMax = Math.max(1, Math.round(this.combatConfig.hullHp ?? DEFAULT_HULL_HP));
+    const b = this.behemoth;
+    if (b && b.maxHullHp !== hullMax) {
+      const share = b.maxHullHp > 0 ? b.hullHp / b.maxHullHp : 1;
+      b.maxHullHp = hullMax;
+      b.hullHp = Math.max(0, Math.min(hullMax, share * hullMax));
+    }
   }
 
   setSlotRotationCap(slotId: string, cap: number) {
@@ -2248,7 +2259,8 @@ export class SimulationEngine {
   applyDrain(creature: CreatureRuntimeInstance, def: CreatureDef, dt: number) {
     if (!creatureAttackTargets(def).has('buildings')) return;
     const count = def.drainTargetCount ?? 4;
-    const ratePct = (def.drainRatePct ?? 4) / 100;
+    // HP per second for each drained target (flat); older presets without it fall back to % of max HP
+    const drainOf = (maxHp: number) => def.drainHpPerSec ?? maxHp * ((def.drainRatePct ?? 4) / 100);
     const divisor = Math.max(1, def.energyWeightDivisor ?? 4);
 
     type Target = { id: string; name: string; weight: number; isMisc: boolean };
@@ -2298,7 +2310,7 @@ export class SimulationEngine {
     // Missing buildings are covered by Behemoth systems (Power Unit is never targetable)
     const systemCount = Math.max(0, count - targets.length);
     if (systemCount !== (creature.drainSystemCount ?? 0) && (systemCount > 0 || previousCount !== targets.length)) {
-      if (systemCount > 0) this.addLog(`${creature.name} short-circuits ${systemCount} Behemoth system(s) (not enough active buildings).`, 'danger');
+      if (systemCount > 0) this.addLog(`${creature.name} finds only ${targets.length} active target(s) to drain.`, 'warn');
     }
     creature.drainSystemCount = systemCount;
 
@@ -2307,31 +2319,25 @@ export class SimulationEngine {
       const r = resolve(id);
       if (r.misc) {
         if (r.misc.health <= 0) continue;
-        r.misc.health = Math.max(0, r.misc.health - r.misc.maxHealth * ratePct * dt);
+        r.misc.health = Math.max(0, r.misc.health - drainOf(r.misc.maxHealth) * dt);
         r.misc.hitFlashTimer = 0.4;
-        this.stats.totalDamageTakenByBehemoth += r.misc.maxHealth * ratePct * dt;
+        this.stats.totalDamageTakenByBehemoth += Math.min(drainOf(r.misc.maxHealth) * dt, r.misc.maxHealth);
         if (r.misc.health <= 0) {
           this.stats.buildingsDestroyed++;
           this.addLog(`${r.misc.building!.name} burned out from the short circuit!`, 'danger');
         }
       } else if (r.weapon) {
         if (r.weapon.health <= 0) continue;
-        r.weapon.health = Math.max(0, r.weapon.health - r.weapon.maxHealth * ratePct * dt);
+        r.weapon.health = Math.max(0, r.weapon.health - drainOf(r.weapon.maxHealth) * dt);
         r.weapon.hitFlashTimer = 0.4;
-        this.stats.totalDamageTakenByBehemoth += r.weapon.maxHealth * ratePct * dt;
+        this.stats.totalDamageTakenByBehemoth += Math.min(drainOf(r.weapon.maxHealth) * dt, r.weapon.maxHealth);
         if (r.weapon.health <= 0) {
           this.stats.buildingsDestroyed++;
           this.addLog(`Weapon mount ${r.weapon.id.toUpperCase()} burned out from the short circuit!`, 'danger');
         }
       }
     }
-    if (systemCount > 0) {
-      const SYSTEM_HP = 155; // nominal integrity of one Behemoth system (scaled to the 5000 HP hull; was 31 at 1000)
-      const sysDmg = systemCount * SYSTEM_HP * ratePct * dt;
-      this.behemoth.hullHp = Math.max(0, this.behemoth.hullHp - sysDmg);
-      this.behemoth.hullHitFlash = 0.4;
-      this.stats.totalDamageTakenByBehemoth += sysDmg;
-    }
+    // Dec 10 2026: missing targets no longer drain the hull (Behemoth systems); the drain just has fewer targets
     creature.damagePulseTimer = 0.35;
     creature.damagePulseColor = '#a855f7';
 
@@ -2677,8 +2683,32 @@ export class SimulationEngine {
     creature.damagePulseColor = '#e7dcc4';
     let hullHits = 0;
     const buildingHits: string[] = [];
-    const allowed = creatureAttackTargets(this.creatureDefs.get(creature.defId) ?? {});
+    const def = this.creatureDefs.get(creature.defId);
+    const allowed = creatureAttackTargets(def ?? {});
+    const crewChance = allowed.has('crew') ? (def?.spikeCrewChance ?? 0) : 0;
+    const crewDamage = def?.spikeCrewDamage ?? 30;
+    const crewHit: string[] = [];
+    const crewKilled: string[] = [];
     for (let i = 0; i < count; i++) {
+      // Each spike may strike a crew member out on deck instead (hiding / snatched crew can't be hit)
+      if (crewChance > 0 && random() < crewChance) {
+        const exposed = this.crewAgents.filter((a) => a.hp > 0 && a.status !== 'hidden' && a.status !== 'snatched');
+        if (exposed.length > 0) {
+          const victim = exposed[Math.floor(random() * exposed.length)];
+          const p = deckLocalToWorld(victim.x, victim.y, this.vesselCenter, this.behemoth.heading);
+          this.spikeVisuals.push({ x1: creature.x, y1: creature.y, x2: p.x, y2: p.y, age: 0, delay: i * 0.06 });
+          victim.hp -= crewDamage;
+          if (victim.hp <= 1e-6) {
+            victim.hp = 0;
+            crewKilled.push(victim.name || 'a crewmember');
+            this.crewAgents = this.crewAgents.filter((a) => a !== victim);
+            this.registerCrewDeaths(1);
+          } else {
+            crewHit.push(victim.name || 'a crewmember');
+          }
+          continue;
+        }
+      }
       const liveBuildings = allowed.has('buildings') ? this.behemoth.buildingSlots.filter((b) => b.building && b.health > 0) : [];
       if (!allowed.has('hull') && liveBuildings.length === 0) break;
       const pickIndex = allowed.has('hull')
@@ -2703,6 +2733,8 @@ export class SimulationEngine {
     const parts: string[] = [];
     if (hullHits > 0) parts.push(`hull ×${hullHits}`);
     if (buildingHits.length > 0) parts.push(buildingHits.join(', '));
+    if (crewHit.length > 0) parts.push(`crew hit: ${crewHit.join(', ')}`);
+    if (crewKilled.length > 0) parts.push(`crew killed: ${crewKilled.join(', ')}`);
     this.addLog(
       `[SPIKE VOLLEY] ${creature.name} fired ${count} spikes (${damagePerSpike} Physical each): ${parts.join(' | ')}`,
       'danger'
@@ -3177,7 +3209,7 @@ export class SimulationEngine {
   /** Creature vs creature: map an attack event to damage on the target creature (Physical; drains use % of max HP). */
   applyCreatureAttack(attacker: CreatureRuntimeInstance, def: CreatureDef, target: CreatureRuntimeInstance, ev: any, dt: number) {
     let dmg = 0;
-    if (ev.type === 'SHORT_CIRCUIT_DRAIN') dmg = target.maxHp * ((def.drainRatePct ?? 4) / 100) * dt;
+    if (ev.type === 'SHORT_CIRCUIT_DRAIN') dmg = (def.drainHpPerSec ?? target.maxHp * ((def.drainRatePct ?? 4) / 100)) * dt;
     else if (ev.type === 'SHOOT_DECK' && def.canShootDeck) dmg = Math.max(1, Math.round(ev.spikeCount ?? def.spikeCount ?? 5)) * (ev.spikeDamage ?? def.spikeDamage ?? 30);
     else if (typeof ev.damage === 'number' && ev.damage > 0) dmg = ev.damage;
     if (dmg <= 0 || target.hp <= 0) return;

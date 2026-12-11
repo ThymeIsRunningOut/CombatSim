@@ -1474,9 +1474,9 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
                 <div>
                   <div className="flex justify-between text-xs font-mono mb-2">
                     <span className="text-slate-300">Deck crew attack every<StatHelp k="creature.crewAttackInterval" /></span>
-                    <span className="text-red-400 font-bold">{selectedCreature.crewAttackInterval ?? 1} s</span>
+                    <span className="text-red-400 font-bold">{selectedCreature.crewAttackInterval === 0 ? 'off' : `${selectedCreature.crewAttackInterval ?? 1} s`}</span>
                   </div>
-                  <input type="range" min="1" max="300" step="1" value={selectedCreature.crewAttackInterval ?? 1}
+                  <input type="range" min="0" max="300" step="1" value={selectedCreature.crewAttackInterval ?? 1}
                     onChange={(e) => updateCreature('crewAttackInterval', Number(e.target.value))} className="w-full accent-red-500" />
                 </div>
 
@@ -1544,7 +1544,7 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
                         ['depthsDuration', 'Depths Duration (s)', 3, 0.5],
                         ['attackDuration', 'Attack Duration (s)', 10, 1],
                         ['drainTargetCount', 'Buildings Drained', 4, 1],
-                        ['drainRatePct', 'Drain (% HP / s)', 4, 0.5],
+                        ['drainHpPerSec', 'Drain (HP / s per target)', 5, 0.5],
                         ['drainStunCount', 'Buildings to Stun / s', 1, 1],
                         ['drainStunChance', 'Stun Chance / s (0-1)', 0.1, 0.01],
                         ['drainStunDuration', 'Stun Duration (s)', 10, 1],
@@ -1780,6 +1780,22 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
                         onChange={(e) => updateCreature('spikeHullDamage', Number(e.target.value))}
                         className="w-full accent-sky-500"
                       />
+                    </div>
+                    <div>
+                      <div className="flex justify-between text-xs font-mono mb-2">
+                        <span className="text-slate-300">Chance per Spike to hit crew<StatHelp k="creature.spikeCrewChance" /></span>
+                        <span className="text-sky-400 font-bold">{Math.round((selectedCreature.spikeCrewChance ?? 0) * 100)}%</span>
+                      </div>
+                      <input type="range" min="0" max="1" step="0.05" value={selectedCreature.spikeCrewChance ?? 0}
+                        onChange={(e) => updateCreature('spikeCrewChance', Number(e.target.value))} className="w-full accent-sky-500" />
+                    </div>
+                    <div>
+                      <div className="flex justify-between text-xs font-mono mb-2">
+                        <span className="text-slate-300">Damage per Spike on crew<StatHelp k="creature.spikeCrewDamage" /></span>
+                        <span className="text-sky-400 font-bold">{selectedCreature.spikeCrewDamage ?? 30}</span>
+                      </div>
+                      <input type="range" min="1" max="200" step="1" value={selectedCreature.spikeCrewDamage ?? 30}
+                        onChange={(e) => updateCreature('spikeCrewDamage', Number(e.target.value))} className="w-full accent-sky-500" />
                     </div>
                   </details>
                 )}
@@ -2295,6 +2311,35 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
             />
             <div className="text-[10px] text-slate-500 font-mono mt-1">
               Submerged targets can be shot; every hit on them is reduced by this share. 100% = immune while submerged.
+            </div>
+          </div>
+
+          <div className="border-t border-slate-800 pt-4">
+            <div className="flex justify-between items-center text-xs font-mono mb-2">
+              <span className="text-slate-300">Behemoth Hull Integrity<StatHelp k="combat.hullHp" /></span>
+              <input
+                type="number"
+                min="100"
+                max="100000"
+                step="100"
+                value={combatConfig?.hullHp ?? 10000}
+                disabled={!setCombatConfig}
+                onChange={(e) => setCombatConfig && setCombatConfig((prev) => ({ ...prev, hullHp: Math.max(100, Number(e.target.value) || 10000) }))}
+                className="w-24 bg-slate-900 border border-slate-700 px-2 py-0.5 text-right text-rose-300 font-bold"
+              />
+            </div>
+            <input
+              type="range"
+              min="1000"
+              max="30000"
+              step="500"
+              value={combatConfig?.hullHp ?? 10000}
+              disabled={!setCombatConfig}
+              onChange={(e) => setCombatConfig && setCombatConfig((prev) => ({ ...prev, hullHp: Number(e.target.value) }))}
+              className="w-full accent-rose-400"
+            />
+            <div className="text-[10px] text-slate-500 font-mono mt-1">
+              Max hull HP of the Behemoth. Creature hull damage (rams, spikes, scrapes, drains) comes off this pool.
             </div>
           </div>
 
