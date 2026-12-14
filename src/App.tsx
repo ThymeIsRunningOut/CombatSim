@@ -675,7 +675,7 @@ export function App() {
     setTickCounter((prev) => prev + 1);
   };
 
-  /** "Equip all": the standard single-weapon deck on the grid (8 Gatlings, or 4 Photons / Grenade Launchers). */
+  /** "Equip all": the standard single-weapon deck on the grid (9 Gatlings, or 4 Photons / Grenade Launchers). */
   const handleAutoFillSlots = (weaponId: string) => {
     engineRef.current.applyDeckLoadout(singleWeaponDeck(weaponId), weapons);
     setTickCounter((prev) => prev + 1);

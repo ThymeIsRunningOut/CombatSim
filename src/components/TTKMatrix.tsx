@@ -30,7 +30,7 @@ const MEASURED_STORAGE_KEY = 'combatsim_measured_ttk_v1';
 const MEASURED_HISTORY_KEY = 'combatsim_measured_ttk_history_v1';
 const MEASURED_HISTORY_MAX = 6;
 const MEASURED_EVENT = 'combatsim-measured-updated';
-const MEASURED_MOUNTS_LABEL = 'one weapon on the weapon grid: 8 Gatlings (2 per side bay) or 4 Photons / 4 Grenade Launchers (1 per side bay)';
+const MEASURED_MOUNTS_LABEL = 'one weapon on the weapon grid: 9 Gatlings (2 per side bay + 1 astern) or 4 Photons / 4 Grenade Launchers (1 per side bay)';
 
 // v2: defaults moved to 120 s / 240 s (Nov 2026); old saved 60/120 values are ignored
 const STORAGE_KEY_EFF = 'combatsim_ttk_efficient_threshold_v3'; // v3: defaults moved to 300 / 465 s (Nov 2026)

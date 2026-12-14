@@ -7,8 +7,8 @@ import { singleWeaponDeck, parsePlacementKey, SINGLE_WEAPON_DECK_COUNT } from '.
 /**
  * Measured TTK matrix: each cell is the real simulation run headless (Behemoth sailing a slow wide circle, see
  * MEASURED_SPEED_KTS / MEASURED_TURN_DEG_PER_S) with a
- * single-weapon deck on the weapon grid (Dec 13 2026, weaponGrid.singleWeaponDeck: 8 Gatlings = 2 per side bay,
- * 4 Photons / 4 Grenade Launchers = 1 per side bay, stern empty; the ALL GATLINGS / GRENADES / PHOTONS presets) -
+ * single-weapon deck on the weapon grid (Dec 13 2026, weaponGrid.singleWeaponDeck: 9 Gatlings = 2 per side bay + 1 astern,
+ * 4 Photons / 4 Grenade Launchers = 1 per side bay; the ALL GATLINGS / GRENADES / PHOTONS presets) -
  * against one creature, over several seeds.
  * TTK is measured from the first hit to the kill.
  */
@@ -26,7 +26,7 @@ const MEASURED_METHOD = 'sailing-v2-weapon-grid';
  * times without changing any stat (damage rules in math.ts, behavior runtime, aggression, measuring method):
  * older runs then show as stale and stop calibrating the Predicted matrix.
  */
-export const MEASURED_RULES_VERSION = '2026-12-13'; // weapon grid: mounts placed on the bays, MVP single-weapon decks (8 / 4 / 4)
+export const MEASURED_RULES_VERSION = '2026-12-14'; // weapon grid: fore bays 1 cell further forward, Gatling test deck 9 (stern gun)
 export const measuredTurnForSeed = (seed: number) => (seed % 2 === 1 ? 1 : -1) * MEASURED_TURN_DEG_PER_S;
 
 export interface MeasuredCell {

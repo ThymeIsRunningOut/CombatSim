@@ -39,15 +39,17 @@ export interface WeaponBayDef {
 /** One weapon cell along the hull = one flight-deck column. */
 export const WEAPON_CELL_X_FRAC = (FLIGHT_DECK_X1_FRAC - FLIGHT_DECK_X0_FRAC) / DECK_COLS;
 
-/** Bay edges measured on the Behemoth model's top view (Dec 13 2026), relative to the deck grid. */
-const SIDE_INNER = 0.544, SIDE_OUTER = 0.784;
+/** Bay edges measured on the Behemoth model's top view (Dec 13 2026), relative to the deck grid. Dec 14 2026: fitted
+ *  inside the 3D model's wing bay floors, clear of the deck-edge clamps and rail: fore bays x0 0.49 -> 0.515, aft
+ *  bays x0 0.2777 -> 0.307, both 0.544–0.784 -> 0.62–0.89 of the half-beam. */
+const SIDE_INNER = 0.62, SIDE_OUTER = 0.89; // Dec 14 2026: out on the wing floor, clear of the deck-edge rail (was 0.544–0.784)
 const SIDE_ROW = (SIDE_OUTER - SIDE_INNER) / 2;
 const STERN_ROW = 0.131;
 export const WEAPON_BAYS: WeaponBayDef[] = [
-  { id: 'port_aft', label: 'Port aft bay', row: 'port', cols: 4, rows: 2, x0Frac: 0.2777, y0Frac: -SIDE_OUTER, rowFrac: SIDE_ROW, facing: 270 },
-  { id: 'port_fore', label: 'Port fore bay', row: 'port', cols: 7, rows: 2, x0Frac: 0.49, y0Frac: -SIDE_OUTER, rowFrac: SIDE_ROW, facing: 270 },
-  { id: 'starboard_aft', label: 'Starboard aft bay', row: 'starboard', cols: 4, rows: 2, x0Frac: 0.2777, y0Frac: SIDE_INNER, rowFrac: SIDE_ROW, facing: 90 },
-  { id: 'starboard_fore', label: 'Starboard fore bay', row: 'starboard', cols: 7, rows: 2, x0Frac: 0.49, y0Frac: SIDE_INNER, rowFrac: SIDE_ROW, facing: 90 },
+  { id: 'port_aft', label: 'Port aft bay', row: 'port', cols: 4, rows: 2, x0Frac: 0.307, y0Frac: -SIDE_OUTER, rowFrac: SIDE_ROW, facing: 270 },
+  { id: 'port_fore', label: 'Port fore bay', row: 'port', cols: 7, rows: 2, x0Frac: 0.515, y0Frac: -SIDE_OUTER, rowFrac: SIDE_ROW, facing: 270 },
+  { id: 'starboard_aft', label: 'Starboard aft bay', row: 'starboard', cols: 4, rows: 2, x0Frac: 0.307, y0Frac: SIDE_INNER, rowFrac: SIDE_ROW, facing: 90 },
+  { id: 'starboard_fore', label: 'Starboard fore bay', row: 'starboard', cols: 7, rows: 2, x0Frac: 0.515, y0Frac: SIDE_INNER, rowFrac: SIDE_ROW, facing: 90 },
   { id: 'stern', label: 'Stern grid', row: 'aft', cols: 2, rows: 2, x0Frac: 0.0867, y0Frac: -STERN_ROW, rowFrac: STERN_ROW, facing: 180 },
 ];
 export const WEAPON_BAY_BY_ID: Record<WeaponBayId, WeaponBayDef> = Object.fromEntries(WEAPON_BAYS.map((b) => [b.id, b])) as Record<WeaponBayId, WeaponBayDef>;
@@ -239,14 +241,14 @@ export const loadoutFromPlaced = (placed: PlacedWeapon[]): Record<string, string
   Object.fromEntries(placed.map((p) => [placementKey(p), p.weaponId]));
 
 /**
- * Single-weapon test decks (MVP, Dec 13 2026): 8 Gatlings (2 per side bay) or 4 Photons / 4 Grenade Launchers
- * (1 per side bay); the stern grid stays empty so every deck is symmetrical. Each bay is packed from its bow end, so
+ * Single-weapon test decks (MVP, Dec 13 2026): 9 Gatlings (2 per side bay + 1 on the stern grid, Dec 14) or
+ * 4 Photons / 4 Grenade Launchers (1 per side bay; they don't fit the stern). Each bay is packed from its bow end, so
  * the aft bay's guns stand where the old stern-side mounts were (port_0) and the fore bay's near the old bow-side
  * mounts (port_3). Kill times move a lot with placement (a fore-bay Grenade 3 cells further aft kills the Dreadlot
  * ~30% faster), so the Measured decks keep this one rule. Used by the Measured TTK runs and the HUD's
  * "Single-weapon deck".
  */
-export const SINGLE_WEAPON_DECK_COUNT: Record<string, number> = { gatling_gun: 8, photon_gun: 4, grenade_launcher: 4 };
+export const SINGLE_WEAPON_DECK_COUNT: Record<string, number> = { gatling_gun: 9, photon_gun: 4, grenade_launcher: 4 };
 
 export function singleWeaponDeck(weaponId: string): Record<string, string | null> {
   const perBay = (SINGLE_WEAPON_DECK_COUNT[weaponId] ?? 4) >= 8 ? 2 : 1;
@@ -257,6 +259,11 @@ export function singleWeaponDeck(weaponId: string): Record<string, string | null
       const spot = findFreeWeaponSpotInBay(placed, weaponId, bay, b.cols); // as far toward the bow as it fits
       if (spot) placed.push({ ...spot, weaponId });
     }
+  }
+  // Odd count: the extra gun goes on the stern grid (Gatling: 9 = 2 per side bay + 1 astern)
+  if ((SINGLE_WEAPON_DECK_COUNT[weaponId] ?? 4) % 2 === 1) {
+    const spot = findFreeWeaponSpotInBay(placed, weaponId, 'stern');
+    if (spot) placed.push({ ...spot, weaponId });
   }
   return loadoutFromPlaced(placed);
 }

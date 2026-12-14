@@ -9,7 +9,9 @@ import { traverseArcDeg, weaponDistancePx, shootingAreaPx, isSprayWeapon } from 
 import { buildBehemothGeometry, deckTopAt, mountBaseY, hullOutline, BEHEMOTH_HULL_TOP_Y, PALETTE, LATERAL_SCALE } from './behemothModel';
 import { footprintGeometry } from './buildingShapes';
 import { deckGridGeometry, footprint } from '../../engine/deckGrid';
-import { mergeParts } from './lowpoly';
+import { mergeParts, box, Part } from './lowpoly';
+import { weaponMountGeometry, WeaponMountGeometry } from './weaponModels';
+import { WEAPON_BAYS, WEAPON_BAY_BY_ID, WEAPON_CELL_X_FRAC, isWeaponBay, weaponCellRect } from '../../engine/weaponGrid';
 import { getCreatureModel, isModelledCreature } from './creatureModels';
 import { generateWorld, BIOMES } from '../../engine/worldgen';
 import { buildIsland, BIOME_MAP_COLORS } from './islandModels';
@@ -297,43 +299,74 @@ export const Tactical3DView: React.FC<Props> = ({ engine, selectedCreatureId, se
     const SHADOW_OFFSET = new THREE.Vector3(-9, 0.6, -5); // away from the sun, metres
 
     // Shared flat-shaded primitives for dynamic parts (geometry shared, material per instance for tints)
-    const geoTurretBase = new THREE.CylinderGeometry(7, 8, 4, 8);
-    const geoTurretBody = new THREE.BoxGeometry(12, 6, 10);
-    const geoBarrel = new THREE.BoxGeometry(16, 2, 2);
-    geoBarrel.translate(8, 0, 0);
     const geoBox = new THREE.BoxGeometry(1, 1, 1);
     geoBox.translate(0, 0.5, 0);
 
-    type MountView = { group: THREE.Group; head: THREE.Group; bodyMat: THREE.MeshLambertMaterial; baseMat: THREE.MeshLambertMaterial; ring: THREE.Mesh };
+    // Weapon mounts on the weapon grid (Dec 14 2026, weaponModels.ts): platform over the footprint cells, deck props,
+    // turret head that turns with the aim. Rebuilt when the weapon, its rotation or the cell size changes.
+    type MountView = {
+      group: THREE.Group; head: THREE.Group;
+      base: THREE.Mesh; baseAccent: THREE.Mesh; headMesh: THREE.Mesh; headAccent: THREE.Mesh;
+      neutralMat: THREE.MeshLambertMaterial; accentMat: THREE.MeshLambertMaterial; ring: THREE.Mesh; key: string;
+    };
     const mounts = new Map<string, MountView>();
-    const ringGeo = new THREE.RingGeometry(10, 12, 16);
+    const ringGeo = new THREE.RingGeometry(0.9, 1, 24);
     ringGeo.rotateX(-Math.PI / 2);
     const ringMat = new THREE.MeshBasicMaterial({ color: '#ffffff', side: THREE.DoubleSide });
 
-    const ensureMount = (slot: WeaponSlot): MountView => {
+    const ensureMount = (slot: WeaponSlot, g: WeaponMountGeometry, key: string): MountView => {
       let mv = mounts.get(slot.id);
-      if (mv) return mv;
-      const group = new THREE.Group();
-      const baseMat = new THREE.MeshLambertMaterial({ color: PALETTE.steelDark, flatShading: true });
-      const bodyMat = new THREE.MeshLambertMaterial({ color: '#888888', flatShading: true });
-      const base = new THREE.Mesh(geoTurretBase, baseMat);
-      base.position.y = 2;
-      const head = new THREE.Group();
-      head.position.y = 7;
-      head.add(new THREE.Mesh(geoTurretBody, bodyMat));
-      const barrel = new THREE.Mesh(geoBarrel, bodyMat);
-      barrel.position.set(4, 1, 0);
-      head.add(barrel);
-      const ring = new THREE.Mesh(ringGeo, ringMat);
-      ring.position.y = 0.6;
-      group.add(base, head, ring);
-      group.userData = { kind: 'slot', id: slot.id };
-      base.userData = group.userData;
-      head.children.forEach((c) => (c.userData = group.userData));
-      shipRoll.add(group);
-      mv = { group, head, bodyMat, baseMat, ring };
-      mounts.set(slot.id, mv);
+      if (!mv) {
+        const group = new THREE.Group();
+        const neutralMat = new THREE.MeshLambertMaterial({ color: '#ffffff', flatShading: true, vertexColors: true });
+        const accentMat = new THREE.MeshLambertMaterial({ color: '#888888', flatShading: true, vertexColors: true });
+        const base = new THREE.Mesh(g.base, neutralMat);
+        const baseAccent = new THREE.Mesh(g.baseAccent, accentMat);
+        const head = new THREE.Group();
+        const headMesh = new THREE.Mesh(g.head, neutralMat);
+        const headAccent = new THREE.Mesh(g.headAccent, accentMat);
+        head.add(headMesh, headAccent);
+        const ring = new THREE.Mesh(ringGeo, ringMat);
+        ring.position.y = 0.6;
+        group.add(base, baseAccent, head, ring);
+        group.userData = { kind: 'slot', id: slot.id };
+        group.traverse((o) => { o.userData = group.userData; });
+        shipRoll.add(group);
+        mv = { group, head, base, baseAccent, headMesh, headAccent, neutralMat, accentMat, ring, key: '' };
+        mounts.set(slot.id, mv);
+      }
+      if (mv.key !== key) {
+        mv.base.geometry = g.base;
+        mv.baseAccent.geometry = g.baseAccent;
+        mv.headMesh.geometry = g.head;
+        mv.headAccent.geometry = g.headAccent;
+        mv.ring.scale.setScalar(g.radius + 3);
+        mv.key = key;
+      }
       return mv;
+    };
+
+    // Weapon bays: the empty grid cells (built once per hull size)
+    let bayGrid: THREE.Mesh | null = null;
+    let bayGridKey = '';
+    const ensureBayGrid = (w: number, h: number) => {
+      const key = `${w.toFixed(1)}|${h.toFixed(1)}`;
+      if (key === bayGridKey) return;
+      if (bayGrid) { shipRoll.remove(bayGrid); bayGrid.geometry.dispose(); }
+      const parts: Part[] = [];
+      for (const bay of WEAPON_BAYS) {
+        const y = mountBaseY(bay.row, 0) + 0.15;
+        for (let c = 0; c < bay.cols; c++) for (let r = 0; r < bay.rows; r++) {
+          const cr = weaponCellRect(bay.id, c, r, w, h);
+          const x = M(cr.x + cr.w / 2), z = M(cr.y + cr.h / 2) * LATERAL_SCALE;
+          const cw = M(cr.w), ch = M(cr.h) * LATERAL_SCALE;
+          parts.push({ geo: box([x, y, z], [cw * 0.98, 0.3, ch * 0.98]), color: '#8b95a3' });
+          parts.push({ geo: box([x, y + 0.08, z], [cw * 0.86, 0.3, ch * 0.86]), color: '#3a414c' });
+        }
+      }
+      bayGrid = new THREE.Mesh(mergeParts(parts), new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
+      shipRoll.add(bayGrid);
+      bayGridKey = key;
     };
 
     type BuildingView = { mesh: THREE.Mesh; mat: THREE.MeshLambertMaterial };
@@ -718,6 +751,7 @@ export const Tactical3DView: React.FC<Props> = ({ engine, selectedCreatureId, se
     const flashRed = new THREE.Color('#ff3b30');
     const stunBlue = new THREE.Color('#5ac8fa');
     const deadGrey = new THREE.Color('#2a2d33');
+    const whiteColor = new THREE.Color('#ffffff');
 
     const creatureY = (c: CreatureRuntimeInstance): number => {
       if (c.underwater) return -MAX_DEPTH_M * (c.depthRatio ?? 1);
@@ -801,19 +835,29 @@ export const Tactical3DView: React.FC<Props> = ({ engine, selectedCreatureId, se
       if (key !== islandsKey) { islandsKey = key; rebuildIslands(L.islands); }
       if (worldMap && frame % 8 === 0) drawMinimapShip(ship.x, ship.z);
 
-      // Weapon mounts
+      // Weapon mounts (weapon grid footprints)
+      ensureBayGrid(vc.width, vc.height);
+      const wCellX = M(WEAPON_CELL_X_FRAC * vc.width);
       for (const slot of b.slots) {
-        const mv = ensureMount(slot);
+        const bay = slot.bay && isWeaponBay(slot.bay) ? WEAPON_BAY_BY_ID[slot.bay] : null;
+        const wCellZ = bay ? M((bay.rowFrac * vc.height) / 2) * LATERAL_SCALE : wCellX;
+        const wid = slot.weapon?.id ?? 'none';
+        const rot = slot.rotation ?? 0;
+        const mg = weaponMountGeometry(wid, rot, wCellX, wCellZ);
+        const mv = ensureMount(slot, mg, `${wid}|${rot}|${wCellX.toFixed(2)}|${wCellZ.toFixed(2)}`);
         const pose = weaponSlotLocalPose(slot, vc.width);
         mv.group.position.set(M(pose.x), mountBaseY(slot.row, slot.slotIndex), M(pose.y) * LATERAL_SCALE);
-        mv.head.visible = !!slot.weapon;
+        mv.group.visible = !!slot.weapon;
         mv.head.rotation.y = -deg(slot.currentAimAngle - b.heading);
         const dead = slot.health <= 0;
+        const tinted = dead || (slot.hitFlashTimer ?? 0) > 0 || slot.isStunned;
         if (dead) tmpColor.copy(deadGrey);
         else if ((slot.hitFlashTimer ?? 0) > 0) tmpColor.copy(flashRed);
         else if (slot.isStunned) tmpColor.copy(stunBlue);
         else tmpColor.set(slot.weapon?.color || '#888888');
-        mv.bodyMat.color.copy(tmpColor);
+        mv.accentMat.color.copy(tmpColor);
+        if (tinted) mv.neutralMat.color.copy(tmpColor).lerp(whiteColor, dead ? 0.25 : 0.5);
+        else mv.neutralMat.color.copy(whiteColor);
         mv.ring.visible = L.selectedSlotId === slot.id;
 
         // Firing cone (UE trapezoid: barrel width at the muzzle, widening to the cone at full Distance)
@@ -843,6 +887,19 @@ export const Tactical3DView: React.FC<Props> = ({ engine, selectedCreatureId, se
           fillMat.opacity = spraying ? 0.22 : slot.isFiring ? 0.1 : 0.04;
           (cone.edge.material as THREE.LineBasicMaterial).opacity = L.selectedSlotId === slot.id ? 0.9 : 0.3;
         }
+      }
+
+      // Mounts removed or replaced (loadout presets, weapon grid edits): drop their meshes and cones
+      for (const [id, mv] of mounts) {
+        if (b.slots.some((sl) => sl.id === id)) continue;
+        shipRoll.remove(mv.group); mv.neutralMat.dispose(); mv.accentMat.dispose(); mounts.delete(id);
+      }
+      for (const [id, cv] of cones) {
+        if (b.slots.some((sl) => sl.id === id)) continue;
+        shipYaw.remove(cv.fill, cv.edge);
+        cv.fill.geometry.dispose(); (cv.fill.material as THREE.Material).dispose();
+        cv.edge.geometry.dispose(); (cv.edge.material as THREE.Material).dispose();
+        cones.delete(id);
       }
 
       // Buildings: polyomino footprints where they stand on the deck build grid

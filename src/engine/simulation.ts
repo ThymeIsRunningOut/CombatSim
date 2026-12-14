@@ -2104,15 +2104,18 @@ export class SimulationEngine {
     return null;
   }
 
-  /** Arms crew for one combat: each spends one kit charge (empty kits disappear). */
+  /** Arms crew for one combat: each spends one kit charge (empty kits disappear); healthiest crew first. */
   engageCrew(ids: string[]): { engaged: number; noKit: number; already: number } {
     const set = new Set(ids);
     const out = { engaged: 0, noKit: 0, already: 0 };
     if (!this.crewSimEnabled) return out; // crew simulation off (Measured runs): nobody engages
     const blocked = this.engageBlockedReason();
     if (blocked) { this.addLog(`[CREW] Can't engage: ${blocked}.`, 'warn'); return out; }
-    for (const a of this.crewAgents) {
-      if (!set.has(a.id)) continue;
+    // Healthiest first (Dec 14 2026): when there are fewer kit charges than crew, the healthier crew get the
+    // weapons. Each picks up from their workplace kit first, then their housing kit (findKitFor).
+    const hpShare = (a: CrewMemberAgent) => (a.maxHp > 0 ? a.hp / a.maxHp : 0);
+    const queue = this.crewAgents.filter((a) => set.has(a.id)).sort((x, y) => hpShare(y) - hpShare(x));
+    for (const a of queue) {
       if (a.engaged) { out.already++; continue; }
       const kit = this.findKitFor(a);
       if (!kit) { out.noKit++; continue; }

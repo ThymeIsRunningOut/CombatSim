@@ -251,7 +251,8 @@ export const DECK_PRESET_SEED: DeckLoadoutPreset[] = [
       "starboard_aft@2,0,0": "gatling_gun",
       "starboard_aft@1,0,2": "gatling_gun",
       "starboard_fore@5,0,0": "gatling_gun",
-      "starboard_fore@4,0,2": "gatling_gun"
+      "starboard_fore@4,0,2": "gatling_gun",
+      "stern@0,0,0": "gatling_gun"
     }
   },
   {

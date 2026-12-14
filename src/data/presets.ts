@@ -48,7 +48,7 @@ export const DEFAULT_WEAPONS: WeaponDef[] = [
     "name": "Photon Gun",
     "damageType": "Energy",
     "dpp": 250,
-    "dps": 105,
+    "dps": 115,
     "fireRate": 0.6,
     "fireDuration": 6,
     "projectileSpeed": 1000,
@@ -1922,7 +1922,8 @@ export const DEFAULT_DECK_PRESETS: DeckLoadoutPreset[] = [
       "starboard_aft@2,0,0": "gatling_gun",
       "starboard_aft@1,0,2": "gatling_gun",
       "starboard_fore@5,0,0": "gatling_gun",
-      "starboard_fore@4,0,2": "gatling_gun"
+      "starboard_fore@4,0,2": "gatling_gun",
+      "stern@0,0,0": "gatling_gun"
     }
   }
 ];

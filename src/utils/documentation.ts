@@ -174,7 +174,7 @@ ${weaponTable(weapons)}
 
 ## 9. TTK matrix & measuring
 - **Formula** (default): a quick one-turret estimate. Colours compare each weapon with the fastest one for that creature. Good for a first look; it can't follow behaviors like ramming or dodging well.
-- **Measured** (the reference): runs the real simulation — the ALL-<weapon> deck on the weapon grid (8 Gatlings, or 4 Photons / 4 Grenade Launchers: one or two per side bay), 8 seeds, up to 15 minutes, with the ship sailing a slow circle (5 kts, turning 1°/s) to stand in for the player's navigation. Fixed bands: **Efficient ≤ 300 s**, **Inefficient > 465 s**. **Keep deck alive** measures pure kill time (creatures can't burn out mounts).
+- **Measured** (the reference): runs the real simulation — the ALL-<weapon> deck on the weapon grid (9 Gatlings, or 4 Photons / 4 Grenade Launchers: one or two per side bay), 8 seeds, up to 15 minutes, with the ship sailing a slow circle (5 kts, turning 1°/s) to stand in for the player's navigation. Fixed bands: **Efficient ≤ 300 s**, **Inefficient > 465 s**. **Keep deck alive** measures pure kill time (creatures can't burn out mounts).
 - **Headless runs** (beside Tuning): batches of real fights per creature and deck, with hull / building / crew damage.
 
 ## 10. Behavior tree nodes
