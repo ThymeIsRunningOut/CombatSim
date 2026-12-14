@@ -174,7 +174,9 @@ export function generateUnrealEnginePackage(
     // Y axis: beam (-6,500 cm port to +6,500 cm starboard)
     const relXUU = (slot.positionX - 0.5) * BEHEMOTH_LENGTH_UNREAL;
     // Same layout as the sim (weaponSlotLocalPose): concept gantries on the sides, stern towers aft
-    const relYUU = slot.row === 'aft'
+    const relYUU = slot.lateralFrac !== undefined
+      ? slot.lateralFrac * BEHEMOTH_BEAM_UNREAL / 2
+      : slot.row === 'aft'
       ? (slot.slotIndex === 0 ? -1 : 1) * AFT_MOUNT_LATERAL_FRAC * BEHEMOTH_BEAM_UNREAL / 2
       : (slot.row === 'port' ? -1 : 1) * SIDE_MOUNT_LATERAL_FRAC * BEHEMOTH_BEAM_UNREAL / 2;
     return {

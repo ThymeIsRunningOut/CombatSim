@@ -1,3 +1,4 @@
+import { singleWeaponDeck } from './engine/weaponGrid';
 import React, { useState, useEffect, useRef } from 'react';
 import { SimulationEngine } from './engine/simulation';
 import { DEFAULT_WEAPONS, DEFAULT_CREATURES, DEFAULT_BUILDINGS, DEFAULT_CREW_CONFIG, DEFAULT_HATE_MATRIX, DEFAULT_COMBAT_CONFIG, DEFAULT_FLEET_SPECIES, DEFAULT_FLEET_FACTIONS, DEFAULT_DECK_PRESETS } from './data/presets';
@@ -75,7 +76,7 @@ export function App() {
   const [simSpeed, setSimSpeed] = useState<number>(1.0);
   const [savedNotification, setSavedNotification] = useState<string | null>(null);
   const [crewMgmtOpen, setCrewMgmtOpen] = useState(false);
-  const [deckBuilderOpen, setDeckBuilderOpen] = useState(false);
+  const [deckBuilderOpen, setDeckBuilderOpen] = useState<false | 'buildings' | 'weapons'>(false);
   // Deck build grid layout (saved_presets.json → deckLayout); null = the default deck
   const [deckLayout, setDeckLayout] = useState<DeckLayoutEntry[] | null>(null);
 
@@ -663,55 +664,20 @@ export function App() {
     setTickCounter((prev) => prev + 1);
   };
 
+  /** HUD: swap a mount's weapon on the weapon grid (null removes the mount); keeps its spot when the shape fits. */
   const handleAssignWeaponToSlot = (slotId: string, weaponId: string | null) => {
-    const slot = engineRef.current.behemoth.slots.find((s) => s.id === slotId);
-    if (!slot) return;
-
-    if (weaponId === null) {
-      slot.weapon = null;
-      slot.currentAmmo = 0;
-      slot.isFiring = false;
-      slot.isReloading = false;
-      slot.currentFireDuration = 0;
-    } else {
-      const selectedW = weapons.find((w) => w.id === weaponId);
-      if (selectedW) {
-        slot.weapon = { ...selectedW };
-        slot.currentAmmo = selectedW.ammoCapacity;
-        slot.isReloading = false;
-        slot.reloadProgress = 0;
-        slot.cooldownRemaining = 0;
-        slot.isFiring = false;
-        slot.currentFireDuration = 0;
-      }
-    }
+    engineRef.current.setWeaponType(slotId, weaponId);
     setTickCounter((prev) => prev + 1);
   };
 
   const handleClearAllSlots = () => {
-    for (const slot of engineRef.current.behemoth.slots) {
-      slot.weapon = null;
-      slot.currentAmmo = 0;
-      slot.isFiring = false;
-      slot.isReloading = false;
-      slot.currentFireDuration = 0;
-    }
+    engineRef.current.applyDeckLoadout({}, weapons);
     setTickCounter((prev) => prev + 1);
   };
 
+  /** "Equip all": the standard single-weapon deck on the grid (8 Gatlings, or 4 Photons / Grenade Launchers). */
   const handleAutoFillSlots = (weaponId: string) => {
-    const selectedW = weapons.find((w) => w.id === weaponId);
-    if (!selectedW) return;
-
-    for (const slot of engineRef.current.behemoth.slots) {
-      slot.weapon = { ...selectedW };
-      slot.currentAmmo = selectedW.ammoCapacity;
-      slot.isReloading = false;
-      slot.reloadProgress = 0;
-      slot.cooldownRemaining = 0;
-      slot.isFiring = false;
-      slot.currentFireDuration = 0;
-    }
+    engineRef.current.applyDeckLoadout(singleWeaponDeck(weaponId), weapons);
     setTickCounter((prev) => prev + 1);
   };
 
@@ -903,7 +869,8 @@ export function App() {
           onDeleteDeckPreset={handleDeleteDeckPreset}
           onResetBehemoth={() => engineRef.current.resetBehemoth()}
           onOpenCrewManagement={() => setCrewMgmtOpen(true)}
-          onOpenDeckBuilder={() => setDeckBuilderOpen(true)}
+          onOpenDeckBuilder={() => setDeckBuilderOpen('buildings')}
+          onOpenWeaponGrid={() => setDeckBuilderOpen('weapons')}
         />
       )}
 
@@ -914,7 +881,7 @@ export function App() {
           onClose={() => setCrewMgmtOpen(false)}
           speciesMix={crewConfig.speciesMix}
           onSetSpeciesMix={handleSetSpeciesMix}
-          onOpenDeckBuilder={() => setDeckBuilderOpen(true)}
+          onOpenDeckBuilder={() => setDeckBuilderOpen('buildings')}
           onDeckChanged={handleDeckLayoutChanged}
         />
       )}
@@ -924,7 +891,10 @@ export function App() {
         <DeckBuilderModal
           engine={engineRef.current}
           buildings={buildings}
+          weapons={weapons}
+          initialGroup={deckBuilderOpen === 'weapons' ? 'weapons' : 'housing'}
           onClose={() => setDeckBuilderOpen(false)}
+          onWeaponsChanged={() => setTickCounter((p) => p + 1)}
           onChanged={handleDeckLayoutChanged}
           onResetDefault={() => { engineRef.current.applyDeckLayout(null); setDeckLayout(null); setTickCounter((p) => p + 1); }}
         />

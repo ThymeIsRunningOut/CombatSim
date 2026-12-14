@@ -260,10 +260,15 @@ export const AFT_MOUNT_LATERAL_PX = (AFT_MOUNT_LATERAL_FRAC * CANVAS_BEHEMOTH_HE
  * unrotated deck frame (port 270°, starboard 90°, aft 180°).
  */
 export function weaponSlotLocalPose(
-  slot: { positionX: number; row: 'port' | 'starboard' | 'aft'; slotIndex?: number },
+  slot: { positionX: number; row: 'port' | 'starboard' | 'aft'; slotIndex?: number; lateralFrac?: number },
   vesselWidth: number
 ): { x: number; y: number; facing: number } {
   const x = -vesselWidth / 2 + slot.positionX * vesselWidth;
+  // Weapon grid mounts (Dec 13 2026): footprint centroid; facing out of the bay
+  if (slot.lateralFrac !== undefined) {
+    const y = (slot.lateralFrac * CANVAS_BEHEMOTH_HEIGHT_PX) / 2;
+    return { x, y, facing: slot.row === 'aft' ? 180 : slot.row === 'port' ? 270 : 90 };
+  }
   if (slot.row === 'aft') return { x, y: (slot.slotIndex ?? 0) === 0 ? -AFT_MOUNT_LATERAL_PX : AFT_MOUNT_LATERAL_PX, facing: 180 };
   if (slot.row === 'port') return { x, y: -SIDE_MOUNT_LATERAL_PX, facing: 270 };
   return { x, y: SIDE_MOUNT_LATERAL_PX, facing: 90 };
@@ -273,7 +278,7 @@ export function weaponSlotLocalPose(
  * Calculates world position and aim center for a weapon slot, taking vessel heading into account.
  */
 export function getWeaponSlotWorldPosition(
-  slot: { positionX: number; row: 'port' | 'starboard' | 'aft'; slotIndex?: number },
+  slot: { positionX: number; row: 'port' | 'starboard' | 'aft'; slotIndex?: number; lateralFrac?: number },
   vesselCenter: { x: number; y: number; width: number; height: number },
   headingDegrees: number = 0
 ): { x: number; y: number; defaultFacing: number } {

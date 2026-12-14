@@ -1,7 +1,7 @@
 {
   "version": "1.0",
   "units": "metric-v2",
-  "timestamp": "2026-12-11T14:26:45.730Z",
+  "timestamp": "2026-12-11T14:34:34.818Z",
   "weapons": [
     {
       "id": "gatling_gun",
@@ -9,7 +9,7 @@
       "damageType": "Physical",
       "dpp": 5,
       "dps": 30,
-      "fireRate": 6.5,
+      "fireRate": 3.0,
       "fireDuration": 14,
       "projectileSpeed": 1000,
       "trajectory": "Line",
@@ -35,7 +35,7 @@
       "name": "Photon Gun",
       "damageType": "Energy",
       "dpp": 250,
-      "dps": 100,
+      "dps": 105,
       "fireRate": 0.6,
       "fireDuration": 6,
       "projectileSpeed": 1000,
@@ -129,7 +129,7 @@
       "radius": 46.2,
       "isFlying": true,
       "locomotionType": "flying",
-      "emoji": "🦈",
+      "emoji": "\ud83e\udd88",
       "crowdDispersion": 32,
       "aggressionStart": 100,
       "crewAttackInterval": 0,
@@ -172,7 +172,7 @@
       "radius": 70,
       "isFlying": false,
       "locomotionType": "non-flying",
-      "emoji": "🐋",
+      "emoji": "\ud83d\udc0b",
       "aggroRadiusMeters": 1500,
       "ramBurstSpeed": 1.35,
       "crowdDispersion": 32,
@@ -215,7 +215,7 @@
       "isFlying": true,
       "locomotionType": "flying",
       "aggroRadiusMeters": 1500,
-      "dodgeChance": 0.7,
+      "dodgeChance": 0.6,
       "dodgeReactionTime": 0.1,
       "dodgeSpeedMultiplier": 3.5,
       "aggressionStart": 100,
@@ -278,7 +278,7 @@
       "radius": 42.3,
       "isFlying": false,
       "locomotionType": "non-flying",
-      "emoji": "🐉",
+      "emoji": "\ud83d\udc09",
       "aggroRadiusMeters": 1500,
       "crowdDispersion": 32,
       "retreatDistanceM": 3000,
@@ -903,7 +903,7 @@
           "movement": "standoff",
           "preferredRangeM": 550,
           "turnRate": 12.8,
-          "emoji": "⛵",
+          "emoji": "\u26f5",
           "scatterOnHit": true,
           "weaponMultipliers": {
             "gatling_gun": 1.5,
@@ -959,7 +959,7 @@
           "movement": "standoff",
           "preferredRangeM": 650,
           "turnRate": 12.8,
-          "emoji": "🚢",
+          "emoji": "\ud83d\udea2",
           "scatterOnHit": true,
           "weaponMultipliers": {
             "gatling_gun": 1.5,
@@ -1028,7 +1028,7 @@
           "movement": "standoff",
           "preferredRangeM": 450,
           "turnRate": 11,
-          "emoji": "🪼",
+          "emoji": "\ud83e\udebc",
           "weaponMultipliers": {
             "photon_gun": 1.5,
             "gatling_gun": 0.5,
@@ -1129,7 +1129,7 @@
           "movement": "close",
           "preferredRangeM": 40,
           "turnRate": 16.5,
-          "emoji": "🦀",
+          "emoji": "\ud83e\udd80",
           "weaponMultipliers": {
             "grenade_launcher": 1.5,
             "photon_gun": 1.5,
@@ -1207,7 +1207,7 @@
           "movement": "standoff",
           "preferredRangeM": 160,
           "turnRate": 14.7,
-          "emoji": "🎈",
+          "emoji": "\ud83c\udf88",
           "weaponMultipliers": {
             "gatling_gun": 1.5,
             "grenade_launcher": 0.7,
@@ -1286,7 +1286,7 @@
           "movement": "standoff",
           "preferredRangeM": 500,
           "turnRate": 3.7,
-          "emoji": "🛕",
+          "emoji": "\ud83d\uded5",
           "weaponMultipliers": {
             "grenade_launcher": 1.5
           },
@@ -1317,7 +1317,7 @@
           "movement": "orbit_parent",
           "preferredRangeM": 130,
           "turnRate": 66,
-          "emoji": "🪨",
+          "emoji": "\ud83e\udea8",
           "weapons": [
             {
               "id": "block_ram",
@@ -1656,268 +1656,231 @@
       "codeName": "STANDARD",
       "note": "Default mixed loadout: every weapon on both sides, aft mounts empty.",
       "slots": {
-        "port_0": "gatling_gun",
-        "port_1": "photon_gun",
-        "port_2": "grenade_launcher",
-        "port_3": "gatling_gun",
-        "starboard_0": "photon_gun",
-        "starboard_1": "grenade_launcher",
-        "starboard_2": "gatling_gun",
-        "starboard_3": "photon_gun",
-        "aft_0": null,
-        "aft_1": null
+        "port_aft@0,0,1": "photon_gun",
+        "port_fore@0,0,1": "grenade_launcher",
+        "starboard_aft@0,0,1": "photon_gun",
+        "starboard_fore@0,0,1": "grenade_launcher",
+        "starboard_fore@3,0,3": "photon_gun",
+        "port_fore@3,0,0": "gatling_gun",
+        "port_fore@5,0,0": "gatling_gun",
+        "stern@0,0,0": "gatling_gun"
       }
     },
     {
       "id": "lev_flak_wall",
       "codeName": "FLAK-WALL",
       "target": "thunder_leviarch",
-      "note": "Leviarch · Flak wall: 6 Gatlings catch it whenever it surfaces; hold 10 kts and a straight course, crew Hide during breaches.",
+      "note": "Leviarch \u00b7 Flak wall: 6 Gatlings catch it whenever it surfaces; hold 10 kts and a straight course, crew Hide during breaches.",
       "slots": {
-        "port_0": "gatling_gun",
-        "port_1": "gatling_gun",
-        "port_2": "gatling_gun",
-        "port_3": "grenade_launcher",
-        "starboard_0": "gatling_gun",
-        "starboard_1": "gatling_gun",
-        "starboard_2": "gatling_gun",
-        "starboard_3": "grenade_launcher",
-        "aft_0": null,
-        "aft_1": null
+        "port_fore@0,0,1": "grenade_launcher",
+        "starboard_fore@0,0,1": "grenade_launcher",
+        "port_aft@0,0,0": "gatling_gun",
+        "port_aft@2,0,0": "gatling_gun",
+        "port_fore@3,0,0": "gatling_gun",
+        "starboard_aft@0,0,0": "gatling_gun",
+        "starboard_aft@2,0,0": "gatling_gun",
+        "starboard_fore@3,0,0": "gatling_gun"
       }
     },
     {
       "id": "lev_breach_burst",
       "codeName": "BREACH-BURST",
       "target": "thunder_leviarch",
-      "note": "Leviarch · Burst on the breach: fire the 2 Photons only as it breaches; Gatlings cover the rest.",
+      "note": "Leviarch \u00b7 Burst on the breach: fire the 2 Photons only as it breaches; Gatlings cover the rest.",
       "slots": {
-        "port_0": "gatling_gun",
-        "port_1": "photon_gun",
-        "port_2": "gatling_gun",
-        "port_3": "gatling_gun",
-        "starboard_0": "gatling_gun",
-        "starboard_1": "photon_gun",
-        "starboard_2": "gatling_gun",
-        "starboard_3": "gatling_gun",
-        "aft_0": null,
-        "aft_1": null
+        "port_aft@0,0,1": "photon_gun",
+        "starboard_aft@0,0,1": "photon_gun",
+        "port_fore@0,0,0": "gatling_gun",
+        "port_fore@2,0,0": "gatling_gun",
+        "port_fore@4,0,0": "gatling_gun",
+        "starboard_fore@0,0,0": "gatling_gun",
+        "starboard_fore@2,0,0": "gatling_gun",
+        "starboard_fore@4,0,0": "gatling_gun"
       }
     },
     {
       "id": "lev_stretch_breach",
       "codeName": "STRETCH-BREACH",
       "target": "thunder_leviarch",
-      "note": "Leviarch · Escape: steady heading so the breach is long, Gatlings astern catch the splashdown, then Overdrive away.",
+      "note": "Leviarch \u00b7 Escape: steady heading so the breach is long, Gatlings astern catch the splashdown, then Overdrive away.",
       "slots": {
-        "port_0": "gatling_gun",
-        "port_1": "photon_gun",
-        "port_2": "grenade_launcher",
-        "port_3": "gatling_gun",
-        "starboard_0": "gatling_gun",
-        "starboard_1": "photon_gun",
-        "starboard_2": "grenade_launcher",
-        "starboard_3": "gatling_gun",
-        "aft_0": "gatling_gun",
-        "aft_1": "gatling_gun"
+        "port_aft@0,0,1": "photon_gun",
+        "port_fore@0,0,1": "grenade_launcher",
+        "starboard_aft@0,0,1": "photon_gun",
+        "starboard_fore@0,0,1": "grenade_launcher",
+        "port_fore@3,0,0": "gatling_gun",
+        "port_fore@5,0,0": "gatling_gun",
+        "starboard_fore@3,0,0": "gatling_gun",
+        "starboard_fore@5,0,0": "gatling_gun",
+        "stern@0,0,0": "gatling_gun"
       }
     },
     {
       "id": "dread_beam_run",
       "codeName": "BEAM-RUN",
       "target": "dreadlot",
-      "note": "Dreadlot · Beam it on the run-in: 4 Photons on the broadsides, keep it off the bow and stern.",
+      "note": "Dreadlot \u00b7 Beam it on the run-in: 4 Photons on the broadsides, keep it off the bow and stern.",
       "slots": {
-        "port_0": "grenade_launcher",
-        "port_1": "photon_gun",
-        "port_2": "photon_gun",
-        "port_3": "grenade_launcher",
-        "starboard_0": "grenade_launcher",
-        "starboard_1": "photon_gun",
-        "starboard_2": "photon_gun",
-        "starboard_3": "grenade_launcher",
-        "aft_0": null,
-        "aft_1": null
+        "port_aft@0,0,1": "grenade_launcher",
+        "port_fore@0,0,1": "photon_gun",
+        "port_fore@3,0,3": "photon_gun",
+        "starboard_aft@0,0,1": "grenade_launcher",
+        "starboard_fore@0,0,1": "photon_gun",
+        "starboard_fore@3,0,3": "photon_gun"
       }
     },
     {
       "id": "dread_mortar_retreat",
       "codeName": "MORTAR-RETREAT",
       "target": "dreadlot",
-      "note": "Dreadlot · Mortar the retreat: take one ram, shell it while it disengages in a straight line, Photons finish it.",
+      "note": "Dreadlot \u00b7 Mortar the retreat: take one ram, shell it while it disengages in a straight line, Photons finish it.",
       "slots": {
-        "port_0": "grenade_launcher",
-        "port_1": "grenade_launcher",
-        "port_2": "photon_gun",
-        "port_3": "grenade_launcher",
-        "starboard_0": "grenade_launcher",
-        "starboard_1": "grenade_launcher",
-        "starboard_2": "photon_gun",
-        "starboard_3": "grenade_launcher",
-        "aft_0": null,
-        "aft_1": null
+        "port_aft@0,0,1": "grenade_launcher",
+        "port_fore@0,0,1": "grenade_launcher",
+        "port_fore@3,0,3": "photon_gun",
+        "starboard_aft@0,0,1": "grenade_launcher",
+        "starboard_fore@0,0,1": "grenade_launcher",
+        "starboard_fore@3,0,3": "photon_gun"
       }
     },
     {
       "id": "dread_corrida",
       "codeName": "CORRIDA",
       "target": "dreadlot",
-      "note": "Dreadlot · Escape: Overdrive and swing the stern toward its charge; it chases in your wake into the aft Photons.",
+      "note": "Dreadlot \u00b7 Escape: Overdrive and swing the stern toward its charge; it chases in your wake into the aft Photons.",
       "slots": {
-        "port_0": "grenade_launcher",
-        "port_1": "photon_gun",
-        "port_2": "grenade_launcher",
-        "port_3": "grenade_launcher",
-        "starboard_0": "grenade_launcher",
-        "starboard_1": "photon_gun",
-        "starboard_2": "grenade_launcher",
-        "starboard_3": "grenade_launcher",
-        "aft_0": "photon_gun",
-        "aft_1": "photon_gun"
+        "port_aft@0,0,1": "grenade_launcher",
+        "port_fore@0,0,1": "photon_gun",
+        "port_fore@3,0,1": "grenade_launcher",
+        "starboard_aft@0,0,1": "grenade_launcher",
+        "starboard_fore@0,0,1": "photon_gun",
+        "starboard_fore@3,0,1": "grenade_launcher"
       }
     },
     {
       "id": "veil_point_defense",
       "codeName": "POINT-DEFENSE",
       "target": "veilfangs",
-      "note": "Veilfangs · Point defense: 8 Gatlings, crew Hide so squads find nobody to snatch.",
+      "note": "Veilfangs \u00b7 Point defense: 8 Gatlings, crew Hide so squads find nobody to snatch.",
       "slots": {
-        "port_0": "gatling_gun",
-        "port_1": "gatling_gun",
-        "port_2": "gatling_gun",
-        "port_3": "gatling_gun",
-        "starboard_0": "gatling_gun",
-        "starboard_1": "gatling_gun",
-        "starboard_2": "gatling_gun",
-        "starboard_3": "gatling_gun",
-        "aft_0": null,
-        "aft_1": null
+        "port_aft@0,0,0": "gatling_gun",
+        "port_aft@2,0,0": "gatling_gun",
+        "port_fore@0,0,0": "gatling_gun",
+        "port_fore@2,0,0": "gatling_gun",
+        "starboard_aft@0,0,0": "gatling_gun",
+        "starboard_aft@2,0,0": "gatling_gun",
+        "starboard_fore@0,0,0": "gatling_gun",
+        "starboard_fore@2,0,0": "gatling_gun"
       }
     },
     {
       "id": "veil_crew_fight",
       "codeName": "CREW-FIGHT",
       "target": "veilfangs",
-      "note": "Veilfangs · Crew fights back: crew Attack, PDWs shoot diving squads while turrets thin the swarm.",
+      "note": "Veilfangs \u00b7 Crew fights back: crew Attack, PDWs shoot diving squads while turrets thin the swarm.",
       "slots": {
-        "port_0": "gatling_gun",
-        "port_1": "grenade_launcher",
-        "port_2": "gatling_gun",
-        "port_3": "grenade_launcher",
-        "starboard_0": "gatling_gun",
-        "starboard_1": "grenade_launcher",
-        "starboard_2": "gatling_gun",
-        "starboard_3": "grenade_launcher",
-        "aft_0": null,
-        "aft_1": null
+        "port_aft@0,0,1": "grenade_launcher",
+        "port_fore@0,0,1": "grenade_launcher",
+        "starboard_aft@0,0,1": "grenade_launcher",
+        "starboard_fore@0,0,1": "grenade_launcher",
+        "port_fore@3,0,0": "gatling_gun",
+        "port_fore@5,0,0": "gatling_gun",
+        "starboard_fore@3,0,0": "gatling_gun",
+        "starboard_fore@5,0,0": "gatling_gun"
       }
     },
     {
       "id": "veil_break_formation",
       "codeName": "BREAK-FORMATION",
       "target": "veilfangs",
-      "note": "Veilfangs · Break the formation: shell the orbit ring while the swarm is grouped.",
+      "note": "Veilfangs \u00b7 Break the formation: shell the orbit ring while the swarm is grouped.",
       "slots": {
-        "port_0": "grenade_launcher",
-        "port_1": "grenade_launcher",
-        "port_2": "gatling_gun",
-        "port_3": "grenade_launcher",
-        "starboard_0": "grenade_launcher",
-        "starboard_1": "grenade_launcher",
-        "starboard_2": "gatling_gun",
-        "starboard_3": "grenade_launcher",
-        "aft_0": null,
-        "aft_1": null
+        "port_aft@0,0,1": "grenade_launcher",
+        "port_fore@0,0,1": "grenade_launcher",
+        "port_fore@3,0,1": "grenade_launcher",
+        "starboard_aft@0,0,1": "grenade_launcher",
+        "starboard_fore@0,0,1": "grenade_launcher",
+        "starboard_fore@3,0,1": "grenade_launcher",
+        "stern@0,0,0": "gatling_gun"
       }
     },
     {
       "id": "veil_keep_scattered",
       "codeName": "KEEP-SCATTERED",
       "target": "veilfangs",
-      "note": "Veilfangs · Escape: Overdrive on a straight leg, aft Grenades break every regroup, crew Hide.",
+      "note": "Veilfangs \u00b7 Escape: Overdrive on a straight leg, aft Grenades break every regroup, crew Hide.",
       "slots": {
-        "port_0": "gatling_gun",
-        "port_1": "gatling_gun",
-        "port_2": "gatling_gun",
-        "port_3": "gatling_gun",
-        "starboard_0": "gatling_gun",
-        "starboard_1": "gatling_gun",
-        "starboard_2": "gatling_gun",
-        "starboard_3": "gatling_gun",
-        "aft_0": "grenade_launcher",
-        "aft_1": "grenade_launcher"
+        "port_aft@0,0,0": "gatling_gun",
+        "port_aft@2,0,0": "gatling_gun",
+        "port_fore@0,0,0": "gatling_gun",
+        "port_fore@2,0,0": "gatling_gun",
+        "starboard_aft@0,0,0": "gatling_gun",
+        "starboard_aft@2,0,0": "gatling_gun",
+        "starboard_fore@0,0,0": "gatling_gun",
+        "starboard_fore@2,0,0": "gatling_gun"
       }
     },
     {
       "id": "aeth_depth_charge",
       "codeName": "DEPTH-CHARGE",
       "target": "aetherfin",
-      "note": "Aetherfin · Depth-charge it: shell it during the charging orbit, before it reaches the keel.",
+      "note": "Aetherfin \u00b7 Depth-charge it: shell it during the charging orbit, before it reaches the keel.",
       "slots": {
-        "port_0": "grenade_launcher",
-        "port_1": "gatling_gun",
-        "port_2": "grenade_launcher",
-        "port_3": "grenade_launcher",
-        "starboard_0": "grenade_launcher",
-        "starboard_1": "gatling_gun",
-        "starboard_2": "grenade_launcher",
-        "starboard_3": "grenade_launcher",
-        "aft_0": null,
-        "aft_1": null
+        "port_aft@0,0,1": "grenade_launcher",
+        "port_fore@0,0,1": "grenade_launcher",
+        "port_fore@3,0,1": "grenade_launcher",
+        "starboard_aft@0,0,1": "grenade_launcher",
+        "starboard_fore@0,0,1": "grenade_launcher",
+        "starboard_fore@3,0,1": "grenade_launcher",
+        "stern@0,0,0": "gatling_gun"
       }
     },
     {
       "id": "aeth_kinetic_chip",
       "codeName": "KINETIC-CHIP",
       "target": "aetherfin",
-      "note": "Aetherfin · Kinetic chip: Gatlings and Grenades ignore its energy absorption; keep it on the broadside.",
+      "note": "Aetherfin \u00b7 Kinetic chip: Gatlings and Grenades ignore its energy absorption; keep it on the broadside.",
       "slots": {
-        "port_0": "gatling_gun",
-        "port_1": "grenade_launcher",
-        "port_2": "gatling_gun",
-        "port_3": "grenade_launcher",
-        "starboard_0": "gatling_gun",
-        "starboard_1": "grenade_launcher",
-        "starboard_2": "gatling_gun",
-        "starboard_3": "grenade_launcher",
-        "aft_0": null,
-        "aft_1": null
+        "port_aft@0,0,1": "grenade_launcher",
+        "port_fore@0,0,1": "grenade_launcher",
+        "starboard_aft@0,0,1": "grenade_launcher",
+        "starboard_fore@0,0,1": "grenade_launcher",
+        "port_fore@3,0,0": "gatling_gun",
+        "port_fore@5,0,0": "gatling_gun",
+        "starboard_fore@3,0,0": "gatling_gun",
+        "starboard_fore@5,0,0": "gatling_gun"
       }
     },
     {
       "id": "aeth_starve_drain",
       "codeName": "STARVE-DRAIN",
       "target": "aetherfin",
-      "note": "Aetherfin · Starve the drain: one Photon a side (idle beams draw no power), Overdrive away while it charges.",
+      "note": "Aetherfin \u00b7 Starve the drain: one Photon a side (idle beams draw no power), Overdrive away while it charges.",
       "slots": {
-        "port_0": "gatling_gun",
-        "port_1": "photon_gun",
-        "port_2": "grenade_launcher",
-        "port_3": "gatling_gun",
-        "starboard_0": "gatling_gun",
-        "starboard_1": "photon_gun",
-        "starboard_2": "grenade_launcher",
-        "starboard_3": "gatling_gun",
-        "aft_0": null,
-        "aft_1": null
+        "port_aft@0,0,1": "photon_gun",
+        "port_fore@0,0,1": "grenade_launcher",
+        "starboard_aft@0,0,1": "photon_gun",
+        "starboard_fore@0,0,1": "grenade_launcher",
+        "port_fore@3,0,0": "gatling_gun",
+        "port_fore@5,0,0": "gatling_gun",
+        "starboard_fore@3,0,0": "gatling_gun",
+        "starboard_fore@5,0,0": "gatling_gun"
       }
     },
     {
       "id": "aeth_never_settle",
       "codeName": "NEVER-SETTLE",
       "target": "aetherfin",
-      "note": "Aetherfin · Escape: Overdrive with gentle turns so it never reaches the keel; aft Grenades shell it as it chases.",
+      "note": "Aetherfin \u00b7 Escape: Overdrive with gentle turns so it never reaches the keel; aft Grenades shell it as it chases.",
       "slots": {
-        "port_0": "gatling_gun",
-        "port_1": "grenade_launcher",
-        "port_2": "gatling_gun",
-        "port_3": "grenade_launcher",
-        "starboard_0": "gatling_gun",
-        "starboard_1": "grenade_launcher",
-        "starboard_2": "gatling_gun",
-        "starboard_3": "grenade_launcher",
-        "aft_0": "grenade_launcher",
-        "aft_1": "grenade_launcher"
+        "port_aft@0,0,1": "grenade_launcher",
+        "port_fore@0,0,1": "grenade_launcher",
+        "starboard_aft@0,0,1": "grenade_launcher",
+        "starboard_fore@0,0,1": "grenade_launcher",
+        "port_fore@3,0,0": "gatling_gun",
+        "port_fore@5,0,0": "gatling_gun",
+        "starboard_fore@3,0,0": "gatling_gun",
+        "starboard_fore@5,0,0": "gatling_gun"
       }
     },
     {
@@ -1925,16 +1888,10 @@
       "codeName": "ALL GRENADES",
       "note": "Single-weapon test: two Grenade Launchers per side (bow and stern mounts) plus one aft (port).",
       "slots": {
-        "port_0": "grenade_launcher",
-        "port_1": null,
-        "port_2": null,
-        "port_3": "grenade_launcher",
-        "starboard_0": "grenade_launcher",
-        "starboard_1": null,
-        "starboard_2": null,
-        "starboard_3": "grenade_launcher",
-        "aft_0": "grenade_launcher",
-        "aft_1": null
+        "port_aft@0,0,1": "grenade_launcher",
+        "port_fore@3,0,1": "grenade_launcher",
+        "starboard_aft@0,0,1": "grenade_launcher",
+        "starboard_fore@3,0,1": "grenade_launcher"
       }
     },
     {
@@ -1942,32 +1899,24 @@
       "codeName": "ALL PHOTONS",
       "note": "Single-weapon test: two Photon Guns per side (bow and stern mounts) plus one aft (port).",
       "slots": {
-        "port_0": "photon_gun",
-        "port_1": null,
-        "port_2": null,
-        "port_3": "photon_gun",
-        "starboard_0": "photon_gun",
-        "starboard_1": null,
-        "starboard_2": null,
-        "starboard_3": "photon_gun",
-        "aft_0": "photon_gun",
-        "aft_1": null
+        "port_aft@0,0,1": "photon_gun",
+        "port_fore@3,0,1": "photon_gun",
+        "starboard_aft@0,0,1": "photon_gun",
+        "starboard_fore@3,0,1": "photon_gun"
       }
     },
     {
       "id": "deck_all_gatling_mww87zk6",
       "codeName": "ALL GATLING",
       "slots": {
-        "port_0": "gatling_gun",
-        "port_1": null,
-        "port_2": null,
-        "port_3": "gatling_gun",
-        "starboard_0": "gatling_gun",
-        "starboard_1": null,
-        "starboard_2": null,
-        "starboard_3": "gatling_gun",
-        "aft_0": null,
-        "aft_1": "gatling_gun"
+        "port_aft@2,0,0": "gatling_gun",
+        "port_aft@1,0,2": "gatling_gun",
+        "port_fore@5,0,0": "gatling_gun",
+        "port_fore@4,0,2": "gatling_gun",
+        "starboard_aft@2,0,0": "gatling_gun",
+        "starboard_aft@1,0,2": "gatling_gun",
+        "starboard_fore@5,0,0": "gatling_gun",
+        "starboard_fore@4,0,2": "gatling_gun"
       }
     }
   ],

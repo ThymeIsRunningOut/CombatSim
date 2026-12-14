@@ -41,7 +41,8 @@ export interface WeaponDef {
 /** Who attacks whom on sight: matrix[attacker][target]. Keys are entity type ids: 'behemoth' or a creature def id. */
 export type HateMatrix = Record<string, Record<string, boolean>>;
 
-/** Saved deck weapon arrangement: slot id (port_0..3, starboard_0..3, aft_0..1) -> weapon id or null (empty). */
+/** Saved deck weapon arrangement on the weapon grid: placement key `<bay>@<gridX>,<gridY>,<rotation>` -> weapon id
+ *  (engine/weaponGrid.ts). Old fixed-mount keys (port_0..3, starboard_0..3, aft_0..1) still load and are re-fitted. */
 export interface DeckLoadoutPreset {
   id: string;
   codeName: string;
@@ -216,7 +217,14 @@ export interface WeaponSlot {
   id: string;
   slotIndex: number;
   row: WeaponRow; // Port (Top) / Starboard (Bottom) / Aft (stern)
-  positionX: number;         // Normalized along ship length (0 to 1)
+  positionX: number;         // Normalized along ship length (0 to 1); footprint centroid on the weapon grid
+  /** Weapon grid placement (Dec 13 2026, engine/weaponGrid.ts): bay id, cell, quarter turns (clockwise). */
+  bay?: string;
+  gridX?: number;
+  gridY?: number;
+  rotation?: number;
+  /** Footprint centroid across the hull: signed fraction of the half-beam (− = port). */
+  lateralFrac?: number;
   weapon: WeaponDef | null;
   currentAmmo: number;
   totalChargesUsed?: number; // Cumulative count of projectile charges fired

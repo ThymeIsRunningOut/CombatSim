@@ -8,6 +8,8 @@ import { Tactical3DView } from './three/Tactical3DView';
 import { GamePortrait, creaturePortrait, creaturePortraitFraming } from './ui/Game';
 import { getBuildingSlotPosition } from '../engine/crew';
 import { deckGridGeometry, DECK_HOLE } from '../engine/deckGrid';
+import { WEAPON_BAYS, weaponCellRect, placedCells } from '../engine/weaponGrid';
+import { slotAsPlaced } from '../engine/simulation';
 import { worldToDeckLocal, deckLocalToWorld, ARRIVAL_THRESHOLD_RADIUS, weaponSlotLocalPose, getWeaponSlotWorldPosition } from '../engine/navigation';
 import {
   CANVAS_TILE_SIZE_PX, KM_PER_TILE,
@@ -1637,6 +1639,33 @@ export const TacticalCanvas: React.FC<TacticalCanvasProps> = ({
       ctx.lineTo(vX + vW, deckCenterY + 25);
       ctx.closePath();
       ctx.fill();
+
+      // Weapon grids (wing bays + stern, engine/weaponGrid.ts) and the weapon footprints on them
+      {
+        ctx.save();
+        for (const bay of WEAPON_BAYS) {
+          for (let c = 0; c < bay.cols; c++) for (let r = 0; r < bay.rows; r++) {
+            const cr = weaponCellRect(bay.id, c, r, vW, vH);
+            ctx.fillStyle = 'rgba(7, 11, 26, 0.55)';
+            ctx.fillRect(cr.x, cr.y, cr.w, cr.h);
+            ctx.strokeStyle = 'rgba(196, 219, 230, 0.35)';
+            ctx.lineWidth = 0.5;
+            ctx.strokeRect(cr.x, cr.y, cr.w, cr.h);
+          }
+        }
+        for (const slot of engine.behemoth.slots) {
+          const pw = slotAsPlaced(slot);
+          if (!pw || !slot.weapon) continue;
+          for (const [c, r] of placedCells(pw)) {
+            const cr = weaponCellRect(pw.bay, c, r, vW, vH);
+            ctx.fillStyle = slot.health <= 0 ? 'rgba(62, 14, 26, 0.9)' : slot.weapon.color;
+            ctx.globalAlpha = slot.health <= 0 ? 1 : 0.35;
+            ctx.fillRect(cr.x + 0.4, cr.y + 0.4, cr.w - 0.8, cr.h - 0.8);
+            ctx.globalAlpha = 1;
+          }
+        }
+        ctx.restore();
+      }
 
       // Render Defense Slots & Firing Arc Gizmos
       for (const slot of engine.behemoth.slots) {

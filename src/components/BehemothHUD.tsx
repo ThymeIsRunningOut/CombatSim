@@ -6,6 +6,7 @@ import { GameStatBar, GamePortrait, GAME_ART } from './ui/Game';
 
 interface BehemothHUDProps {
   onOpenDeckBuilder?: () => void;
+  onOpenWeaponGrid?: () => void;
   onOpenCrewManagement?: () => void;
   behemoth: BehemothState;
   weapons: WeaponDef[];
@@ -56,6 +57,7 @@ export const BehemothHUD: React.FC<BehemothHUDProps> = ({
   onResetBehemoth,
   onOpenCrewManagement,
   onOpenDeckBuilder,
+  onOpenWeaponGrid,
 }) => {
   // Deck loadout presets
   const [presetId, setPresetId] = useState<string>('');
@@ -631,9 +633,16 @@ export const BehemothHUD: React.FC<BehemothHUDProps> = ({
           {/* Deck Toolbar */}
           <div className="flex items-center justify-between text-[10px] font-mono text-slate-400 px-1">
             <div className="flex items-center gap-2">
-              <span className="text-cyan-400 font-bold">PORT (ROW 1)</span>
+              <span className="text-cyan-400 font-bold">PORT ({portSlots.length})</span>
               <span className="text-slate-600">|</span>
-              <span className="text-blue-400 font-bold">STARBOARD (ROW 2)</span>
+              <span className="text-blue-400 font-bold">STARBOARD ({starboardSlots.length})</span>
+              <span className="text-slate-600">|</span>
+              <span className="text-slate-300 font-bold">STERN ({aftSlots.length})</span>
+              {onOpenWeaponGrid && (
+                <button type="button" onClick={onOpenWeaponGrid} className="g-btn px-1.5 py-0 text-[10px] [--g-chamfer:3px]" title="Place, move, rotate and remove weapons on the weapon grid (side bays and stern)">
+                  Edit weapon grid
+                </button>
+              )}
             </div>
 
             {/* Build Quick Actions */}
@@ -766,7 +775,7 @@ export const BehemothHUD: React.FC<BehemothHUDProps> = ({
                     defaultValue=""
                     className="bg-slate-900 text-[10px] text-cyan-300 font-mono rounded px-1 py-0.5 outline-none border border-slate-700"
                   >
-                    <option value="" disabled>Equip All...</option>
+                    <option value="" disabled>Single-weapon deck...</option>
                     {weapons.map((w) => (
                       <option key={w.id} value={w.id}>{w.name}</option>
                     ))}
@@ -790,7 +799,7 @@ export const BehemothHUD: React.FC<BehemothHUDProps> = ({
                 <button
                   onClick={onClearAllSlots}
                   className="px-1.5 py-0.5 bg-rose-950/40 hover:bg-rose-900/50 text-rose-300 rounded border border-rose-800/40 text-[10px] font-mono transition-colors"
-                  title="Remove weapons from all slots"
+                  title="Remove every weapon from the weapon grid"
                 >
                   Clear
                 </button>

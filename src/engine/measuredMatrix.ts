@@ -2,15 +2,16 @@ import { WeaponDef, CreatureDef, HateMatrix, CombatConfig } from '../types/comba
 import { CreatureBehaviorTree } from '../types/behavior';
 import { runHeadless } from './headless';
 import { CREATURE_AGGRESSION_START, CREATURE_AGGRESSION_THRESHOLDS } from './relations';
+import { singleWeaponDeck, parsePlacementKey, SINGLE_WEAPON_DECK_COUNT } from './weaponGrid';
 
 /**
  * Measured TTK matrix: each cell is the real simulation run headless (Behemoth sailing a slow wide circle, see
  * MEASURED_SPEED_KTS / MEASURED_TURN_DEG_PER_S) with a
- * single-weapon deck - that weapon on the bow and stern mounts of each side plus the port aft mount
- * (the ALL GATLINGS / GRENADES / PHOTONS presets) - against one creature, over several seeds.
+ * single-weapon deck on the weapon grid (Dec 13 2026, weaponGrid.singleWeaponDeck: 8 Gatlings = 2 per side bay,
+ * 4 Photons / 4 Grenade Launchers = 1 per side bay, stern empty; the ALL GATLINGS / GRENADES / PHOTONS presets) -
+ * against one creature, over several seeds.
  * TTK is measured from the first hit to the kill.
  */
-export const MEASURED_MOUNTS = ['port_0', 'port_3', 'starboard_0', 'starboard_3', 'aft_0'];
 export const MEASURED_SEEDS = 8;
 export const MEASURED_MAX_SECONDS = 900; // Inefficient band runs to 12 min (Nov 26 2026)
 /** Stand-in for the player's navigation: the Behemoth sails a wide circle (MEASURED_SPEED_KTS, turning
@@ -19,13 +20,13 @@ export const MEASURED_MAX_SECONDS = 900; // Inefficient band runs to 12 min (Nov
 export const MEASURED_TURN_DEG_PER_S = 1;
 export const MEASURED_SPEED_KTS = 5;
 /** Measurement method version: part of the fingerprint, so results from an older method show as stale. */
-const MEASURED_METHOD = 'sailing-v1';
+const MEASURED_METHOD = 'sailing-v2-weapon-grid';
 /**
  * Version of the combat rules / AI code the results were measured with. Bump it whenever a code change alters kill
  * times without changing any stat (damage rules in math.ts, behavior runtime, aggression, measuring method):
  * older runs then show as stale and stop calibrating the Predicted matrix.
  */
-export const MEASURED_RULES_VERSION = '2026-12-08'; // crew not simulated in Measured runs (weapons vs creature only)
+export const MEASURED_RULES_VERSION = '2026-12-13'; // weapon grid: mounts placed on the bays, MVP single-weapon decks (8 / 4 / 4)
 export const measuredTurnForSeed = (seed: number) => (seed % 2 === 1 ? 1 : -1) * MEASURED_TURN_DEG_PER_S;
 
 export interface MeasuredCell {
@@ -79,20 +80,19 @@ export interface MeasuredMatrix {
   giveUp?: Record<string, MeasuredGiveUp>;
 }
 
-/** Deck for a weapon: the ALL-<weapon> preset when one exists (all filled mounts carry that weapon), else the default mounts. */
+/** Deck for a weapon: the ALL-<weapon> preset when one exists on the weapon grid (all mounts carry that weapon),
+ *  else the standard single-weapon deck (weaponGrid.singleWeaponDeck). */
 export function deckForWeapon(weaponId: string, presets: Array<{ id: string; codeName: string; slots: Record<string, string | null> }> = []) {
-  const p = presets.find((x) => x.id.startsWith('all_') && Object.values(x.slots).some((v) => v) && Object.values(x.slots).every((v) => !v || v === weaponId));
-  return p ? { slots: p.slots, name: p.codeName } : { slots: singleWeaponSlots(weaponId), name: 'default mounts' };
+  const p = presets.find((x) => x.id.startsWith('all_') && Object.entries(x.slots).some(([, v]) => v)
+    && Object.entries(x.slots).every(([k, v]) => !v || (v === weaponId && parsePlacementKey(k))));
+  const n = SINGLE_WEAPON_DECK_COUNT[weaponId] ?? 4;
+  return p ? { slots: p.slots, name: p.codeName } : { slots: singleWeaponSlots(weaponId), name: `${n} mounts (grid)` };
 }
 
 export const cellKey = (weaponId: string, creatureId: string) => `${weaponId}|${creatureId}`;
 
 export function singleWeaponSlots(weaponId: string): Record<string, string | null> {
-  const slots: Record<string, string | null> = {};
-  for (const id of ['port_0', 'port_1', 'port_2', 'port_3', 'starboard_0', 'starboard_1', 'starboard_2', 'starboard_3', 'aft_0', 'aft_1']) {
-    slots[id] = MEASURED_MOUNTS.includes(id) ? weaponId : null;
-  }
-  return slots;
+  return singleWeaponDeck(weaponId);
 }
 
 /** Fingerprint of every input that changes the outcome (results go stale when it changes). */

@@ -51,6 +51,7 @@ import { syncAssignedCounts, damageCrew, adjustSlotCrew, assignCrewMember, autoA
 import type { CrewSpecies } from '../data/crewTraits';
 import { DEFAULT_DECK_BUILDINGS, DeckLayoutEntry, findFreeSpot, canPlaceBuilding, slotFootprintPos } from './deckGrid';
 import { UTILITY_SLOTS, UtilityType, newUtility } from '../data/utilities';
+import { WeaponPlacement, PlacedWeapon, WEAPON_BAY_BY_ID, isWeaponBay, placedCentroidFrac, fitLoadout, canPlaceWeapon, findFreeWeaponSpotInBay, findFreeWeaponSpot, loadoutFromPlaced, WeaponBayId } from './weaponGrid';
 
 /** A building placed on the deck grid (utility slots only on housing / workplace buildings). */
 export function makeBuildingSlot(id: string, def: BuildingDef, spot: { gridX: number; gridY: number; rotation: number }, utilities?: Array<string | null>): BuildingSlot {
@@ -76,6 +77,60 @@ export function makeBuildingSlot(id: string, def: BuildingDef, spot: { gridX: nu
 /** Hidden crew take this share of the damage their building takes. 0 since Dec 9 2026: sheltering crew are safe
  *  while their building stands (was 0.25); they come out onto the deck when it collapses. */
 export const HIDDEN_CREW_DAMAGE_FACTOR = 0;
+
+/** Default weapon deck: the old STANDARD loadout (fixed-mount keys), re-fitted onto the weapon grid at start-up. */
+const DEFAULT_WEAPON_DECK: Record<string, string | null> = {
+  port_0: 'gatling_gun', port_1: 'photon_gun', port_2: 'grenade_launcher', port_3: 'gatling_gun',
+  starboard_0: 'photon_gun', starboard_1: 'grenade_launcher', starboard_2: 'gatling_gun', starboard_3: 'photon_gun',
+};
+
+/** A fresh weapon mount for a placed weapon (full charges, idle, facing out of its bay). */
+export function makeWeaponSlot(id: string, w: WeaponDef, p: WeaponPlacement): WeaponSlot {
+  const bay = WEAPON_BAY_BY_ID[p.bay];
+  const c = placedCentroidFrac({ ...p, weaponId: w.id });
+  return {
+    id,
+    slotIndex: 0,
+    row: bay.row,
+    positionX: c.xFrac,
+    lateralFrac: c.latFrac,
+    bay: p.bay,
+    gridX: p.gridX,
+    gridY: p.gridY,
+    rotation: ((p.rotation % 4) + 4) % 4,
+    weapon: { ...w },
+    currentAmmo: w.ammoCapacity,
+    isReloading: false,
+    reloadProgress: 0,
+    cooldownRemaining: 0,
+    currentAimAngle: bay.facing,
+    rotationCap: undefined,
+    isFiring: false,
+    burstRemaining: 0,
+    currentFireDuration: 0,
+    isStunned: false,
+    stunTimer: 0,
+    health: WEAPON_MOUNT_HP,
+    maxHealth: WEAPON_MOUNT_HP,
+    powerDrawActive: true,
+  };
+}
+
+/** Weapon mount HP (Dec 9 2026). */
+export const WEAPON_MOUNT_HP = 500;
+
+/** Mounts sorted per row from stern to bow, numbered per row (HUD labels P-1, S-2, A-1 …). */
+export function renumberWeaponSlots(slots: WeaponSlot[]) {
+  slots.sort((a, b) => (a.row === b.row ? a.positionX - b.positionX || (a.lateralFrac ?? 0) - (b.lateralFrac ?? 0) : ['port', 'starboard', 'aft'].indexOf(a.row) - ['port', 'starboard', 'aft'].indexOf(b.row)));
+  const n: Record<string, number> = {};
+  for (const s of slots) { s.slotIndex = n[s.row] ?? 0; n[s.row] = s.slotIndex + 1; }
+}
+
+/** A mount as a placed weapon (weapon grid helpers). */
+export const slotAsPlaced = (s: WeaponSlot): PlacedWeapon | null =>
+  s.weapon && s.bay && isWeaponBay(s.bay)
+    ? { id: s.id, weaponId: s.weapon.id, bay: s.bay, gridX: s.gridX ?? 0, gridY: s.gridY ?? 0, rotation: s.rotation ?? 0 }
+    : null;
 import { worldToDeckLocal as worldToDeckLocalFn } from './navigation';
 import {
   generateSmoothPath,
@@ -89,8 +144,6 @@ import {
   FINAL_ARRIVAL_RADIUS,
   getBuildingSlotWorldPosition,
   deckLocalToWorld,
-  SIDE_MOUNT_POSITIONS_X,
-  AFT_MOUNT_POSITION_X,
 } from './navigation';
 
 /** Damage points that kill one crew member */
@@ -165,6 +218,9 @@ export class SimulationEngine {
    */
   crewSimEnabled: boolean = true;
 
+  /** Next weapon mount id number (`wpn_<n>`). */
+  nextWeaponMountId = 0;
+
   // Benchmark calibration mode (matches analytical TTK matrix exactly)
   benchmarkMode: boolean = false;
   benchmarkSingleMount: boolean = true;
@@ -177,84 +233,13 @@ export class SimulationEngine {
     this.weaponDefs = new Map(weapons.map((w) => [w.id, w]));
     this.creatureDefs = new Map(creatures.map((c) => [c.id, c]));
 
-    // Initialize Behemoth Slots (2 rows: 4 port, 4 starboard = 8 slots)
+    // Weapon mounts on the weapon grid (engine/weaponGrid.ts): the old STANDARD deck, re-fitted onto the bays
     const slots: WeaponSlot[] = [];
-    const initialWeapons = [weapons[0], weapons[1], weapons[2], weapons[3]];
-
-    for (let i = 0; i < 4; i++) {
-      const w = initialWeapons[i % initialWeapons.length] || null;
-      slots.push({
-        id: `port_${i}`,
-        slotIndex: i,
-        row: 'port',
-        positionX: SIDE_MOUNT_POSITIONS_X[i], // concept gantries
-        weapon: w ? { ...w } : null,
-        currentAmmo: w ? w.ammoCapacity : 0,
-        isReloading: false,
-        reloadProgress: 0,
-        cooldownRemaining: 0,
-        currentAimAngle: 270, // Aim up (north)
-        rotationCap: undefined, // optional per-mount limit; the weapon cone applies otherwise
-        isFiring: false,
-        burstRemaining: 0,
-        currentFireDuration: 0,
-        isStunned: false,
-        stunTimer: 0,
-        health: 500,
-        maxHealth: 500,
-        powerDrawActive: true,
-      });
+    for (const pw of fitLoadout(DEFAULT_WEAPON_DECK, (id) => this.weaponDefs.has(id)).placed) {
+      slots.push(makeWeaponSlot(`wpn_${slots.length}`, this.weaponDefs.get(pw.weaponId)!, pw));
     }
-
-    for (let i = 0; i < 4; i++) {
-      const w = initialWeapons[(i + 1) % initialWeapons.length] || null;
-      slots.push({
-        id: `starboard_${i}`,
-        slotIndex: i,
-        row: 'starboard',
-        positionX: SIDE_MOUNT_POSITIONS_X[i], // concept gantries
-        weapon: w ? { ...w } : null,
-        currentAmmo: w ? w.ammoCapacity : 0,
-        isReloading: false,
-        reloadProgress: 0,
-        cooldownRemaining: 0,
-        currentAimAngle: 90, // Aim down (south)
-        rotationCap: undefined, // optional per-mount limit; the weapon cone applies otherwise
-        isFiring: false,
-        burstRemaining: 0,
-        currentFireDuration: 0,
-        isStunned: false,
-        stunTimer: 0,
-        health: 500,
-        maxHealth: 500,
-        powerDrawActive: true,
-      });
-    }
-
-    // Two aft (stern) mounts, empty by default
-    for (let i = 0; i < 2; i++) {
-      slots.push({
-        id: `aft_${i}`,
-        slotIndex: i,
-        row: 'aft',
-        positionX: AFT_MOUNT_POSITION_X, // concept stern towers
-        weapon: null,
-        currentAmmo: 0,
-        isReloading: false,
-        reloadProgress: 0,
-        cooldownRemaining: 0,
-        currentAimAngle: 180,
-        rotationCap: undefined,
-        isFiring: false,
-        burstRemaining: 0,
-        currentFireDuration: 0,
-        isStunned: false,
-        stunTimer: 0,
-        health: 500,
-        maxHealth: 500,
-        powerDrawActive: true,
-      });
-    }
+    this.nextWeaponMountId = slots.length;
+    renumberWeaponSlots(slots);
 
     // Deck buildings on the build grid (engine/deckGrid.ts): the default deck, each building near its old pad
     const buildingSlots: BuildingSlot[] = [];
@@ -743,27 +728,95 @@ export class SimulationEngine {
     this.addLog(`Added WP ${this.behemoth.waypoints.length} to active route.`, 'info');
   }
 
-  /** Installs a deck loadout: every listed slot gets that weapon (full ammo, idle) or is emptied. */
-  applyDeckLoadout(slots: Record<string, string | null>, weapons: WeaponDef[]) {
+  /**
+   * Installs a deck loadout on the weapon grid (replaces every mount). Keys are placement keys
+   * (`<bay>@<gridX>,<gridY>,<rotation>`) or old fixed-mount ids, which are re-fitted (weaponGrid.fitLoadout).
+   * Returns the weapons that found no room.
+   */
+  applyDeckLoadout(slots: Record<string, string | null>, weapons: WeaponDef[]): Array<{ key: string; weaponId: string }> {
     const byId = new Map(weapons.map((w) => [w.id, w]));
-    for (const slot of this.behemoth.slots) {
-      const wid = slots[slot.id] ?? null;
-      const w = wid ? byId.get(wid) : undefined;
-      slot.weapon = w ? { ...w } : null;
-      slot.currentAmmo = w ? w.ammoCapacity : 0;
-      slot.isReloading = false;
-      slot.reloadProgress = 0;
-      slot.cooldownRemaining = 0;
-      slot.isFiring = false;
-      slot.beamActive = false;
-      slot.burstAmmoPaid = false;
-      slot.currentFireDuration = 0;
+    const fit = fitLoadout(slots, (id) => byId.has(id));
+    const mounts: WeaponSlot[] = [];
+    for (const pw of fit.placed) mounts.push(makeWeaponSlot(`wpn_${this.nextWeaponMountId++}`, byId.get(pw.weaponId)!, pw));
+    renumberWeaponSlots(mounts);
+    this.behemoth.slots = mounts;
+    if (fit.dropped.length) {
+      this.addLog(`[LOADOUT] No room on the weapon grid for ${fit.dropped.length} weapon(s): ${fit.dropped.map((d) => byId.get(d.weaponId)?.name ?? d.weaponId).join(', ')}`, 'warn');
     }
+    return fit.dropped;
   }
 
-  /** Current deck arrangement (slot id -> weapon id). */
+  /** Current deck arrangement (placement key -> weapon id). */
   currentDeckLoadout(): Record<string, string | null> {
-    return Object.fromEntries(this.behemoth.slots.map((s) => [s.id, s.weapon ? s.weapon.id : null]));
+    return loadoutFromPlaced(this.weaponPlacements());
+  }
+
+  /** Every mount as a placed weapon. */
+  weaponPlacements(): PlacedWeapon[] {
+    return this.behemoth.slots.map(slotAsPlaced).filter((p): p is PlacedWeapon => !!p);
+  }
+
+  canPlaceWeapon(weaponId: string, at: WeaponPlacement, ignoreSlotId?: string): boolean {
+    return canPlaceWeapon(this.weaponPlacements(), weaponId, at, ignoreSlotId);
+  }
+
+  /** Places a new weapon mount on the weapon grid (null when it doesn't fit). */
+  placeWeapon(weaponId: string, at: WeaponPlacement): WeaponSlot | null {
+    const w = this.weaponDefs.get(weaponId);
+    if (!w || !this.canPlaceWeapon(weaponId, at)) return null;
+    const slot = makeWeaponSlot(`wpn_${this.nextWeaponMountId++}`, w, at);
+    this.behemoth.slots.push(slot);
+    renumberWeaponSlots(this.behemoth.slots);
+    return slot;
+  }
+
+  /** Moves / rotates a mount (keeps its health, charges and state). */
+  moveWeapon(slotId: string, at: WeaponPlacement): boolean {
+    const slot = this.behemoth.slots.find((s) => s.id === slotId);
+    if (!slot?.weapon || !this.canPlaceWeapon(slot.weapon.id, at, slotId)) return false;
+    const fresh = makeWeaponSlot(slot.id, slot.weapon, at);
+    Object.assign(slot, { bay: fresh.bay, gridX: fresh.gridX, gridY: fresh.gridY, rotation: fresh.rotation, row: fresh.row, positionX: fresh.positionX, lateralFrac: fresh.lateralFrac, currentAimAngle: fresh.currentAimAngle, trackLock: null, burstLock: null });
+    renumberWeaponSlots(this.behemoth.slots);
+    return true;
+  }
+
+  removeWeapon(slotId: string): boolean {
+    const n = this.behemoth.slots.length;
+    this.behemoth.slots = this.behemoth.slots.filter((s) => s.id !== slotId);
+    renumberWeaponSlots(this.behemoth.slots);
+    return this.behemoth.slots.length < n;
+  }
+
+  /**
+   * Swaps a mount's weapon (null removes the mount). Keeps the spot when the new footprint fits there (any rotation),
+   * else the nearest room in the same bay, then the same side. Returns false when there is no room.
+   */
+  setWeaponType(slotId: string, weaponId: string | null): boolean {
+    const slot = this.behemoth.slots.find((s) => s.id === slotId);
+    if (!slot) return false;
+    if (!weaponId) return this.removeWeapon(slotId);
+    const w = this.weaponDefs.get(weaponId);
+    if (!w) return false;
+    const placed = this.weaponPlacements();
+    const bay = (slot.bay && isWeaponBay(slot.bay) ? slot.bay : 'port_aft') as WeaponBayId;
+    let at: WeaponPlacement | null = null;
+    for (let k = 0; k < 4 && !at; k++) {
+      const cand = { bay, gridX: slot.gridX ?? 0, gridY: slot.gridY ?? 0, rotation: ((slot.rotation ?? 0) + k) % 4 };
+      if (canPlaceWeapon(placed, weaponId, cand, slotId)) at = cand;
+    }
+    if (!at) at = findFreeWeaponSpotInBay(placed, weaponId, bay, (slot.gridX ?? 0) + 1, slotId);
+    if (!at) {
+      const side = (Object.keys(WEAPON_BAY_BY_ID) as WeaponBayId[]).filter((b) => b !== bay && WEAPON_BAY_BY_ID[b].row === slot.row);
+      at = findFreeWeaponSpot(placed, weaponId, side, slotId);
+    }
+    if (!at) {
+      this.addLog(`[DECK] No room for a ${w.name} in place of ${slot.weapon?.name ?? 'that mount'} on the ${slot.row} side.`, 'warn');
+      return false;
+    }
+    const fresh = makeWeaponSlot(slot.id, w, at);
+    Object.assign(slot, fresh, { health: Math.min(slot.health, fresh.maxHealth) });
+    renumberWeaponSlots(this.behemoth.slots);
+    return true;
   }
 
   /** Extra engine draw (kW) at the current speed: 0 at cruise (10 kts), overdrivePowerDraw at 15 kts. */
