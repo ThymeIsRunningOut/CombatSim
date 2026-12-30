@@ -6,7 +6,9 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "node tests/run.mjs",
+    "test:save": "node tests/run.mjs --save"
   },
   "dependencies": {
     "@types/three": "^0.187.0",

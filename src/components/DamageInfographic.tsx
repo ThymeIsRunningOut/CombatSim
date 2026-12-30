@@ -275,8 +275,8 @@ export const DamageInfographic: React.FC<DamageInfographicProps> = ({
       {creatures.map((c) => (
         <div key={c.id} className="rounded-xl border border-slate-800 bg-slate-950/80 p-4">
           <div className="flex items-center gap-2 mb-3">
-            {creaturePortrait(c.id)
-              ? <GamePortrait src={creaturePortrait(c.id)!} alt={c.name} size={28} hostile contain imgStyle={creaturePortraitFraming(c.id)} />
+            {creaturePortrait(c.appearance)
+              ? <GamePortrait src={creaturePortrait(c.appearance)!} alt={c.name} size={28} hostile contain imgStyle={creaturePortraitFraming(c.appearance)} />
               : <span className="w-3 h-3 rounded-full" style={{ backgroundColor: c.iconColor }} />}
             <span className="text-sm font-bold text-slate-100">{c.name}</span>
             {c.quantity > 1 && <span className="text-[11px] text-slate-500">{c.swarmTierName ?? 'swarm'} · {c.waveCount ?? 1} × {c.quantity}</span>}

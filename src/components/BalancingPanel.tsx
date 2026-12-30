@@ -11,6 +11,7 @@ import { CreatureBehaviorTree } from '../types/behavior';
 import { Sliders, Plus, X, Edit2, Check, RefreshCw, Save, Shield, Heart, Copy, Users, Swords, Skull, Zap, AlertTriangle, Download, Upload, Compass, Box } from 'lucide-react';
 import { TTKMatrix } from './TTKMatrix';
 import { DEFAULT_CREW_CONFIG } from '../data/presets';
+import { DEFAULT_NODE_SPEED_BASE } from '../data/creatureTraits';
 import { CREW_SPECIALIZATION_CHANCE, DEFENCE_DAMAGE_BONUS, expectedDefenceCrew } from '../data/crewTraits';
 import {
   normalizeSpeedToKnots,
@@ -1455,6 +1456,29 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
                   </div>
                 </div>
 
+                {/* Special behaviour and looks (data/creatureTraits.ts) */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {([
+                    ['attackStyle', 'Attack Style', 'strike', [['strike', 'Strike'], ['ram', 'Ram'], ['breach', 'Breach']]],
+                    ['farPursuit', 'When the Ship Pulls Away', 'follow', [['follow', 'Follow'], ['intercept', 'Cut off bow'], ['regroup', 'Regroup']]],
+                    ['appearance', 'Looks Like', '', [['', 'Generic'], ['dreadlot', 'Dreadlot'], ['aetherfin', 'Aetherfin'], ['veilfangs', 'Veilfangs'], ['thunder_leviarch', 'Leviarch']]],
+                  ] as const).map(([key, label, fallback, options]) => (
+                    <label key={key} className="flex flex-col gap-1 text-xs font-mono text-slate-300">
+                      <span>{label}<StatHelp k={`creature.${key}`} /></span>
+                      <select value={selectedCreature[key] ?? fallback} onChange={(e) => updateCreature(key, (e.target.value || undefined) as never)}
+                        className="bg-slate-900 border border-slate-700 rounded px-2 py-1 text-cyan-300">
+                        {options.map(([v, text]) => <option key={v} value={v}>{text}</option>)}
+                      </select>
+                    </label>
+                  ))}
+                  <label className="flex flex-col gap-1 text-xs font-mono text-slate-300">
+                    <span>Tree Speed at Cruise<StatHelp k="creature.nodeSpeedBase" /></span>
+                    <input type="number" min={1} value={selectedCreature.nodeSpeedBase ?? DEFAULT_NODE_SPEED_BASE}
+                      onChange={(e) => updateCreature('nodeSpeedBase', Math.max(1, Number(e.target.value) || DEFAULT_NODE_SPEED_BASE))}
+                      className="bg-slate-900 border border-slate-700 rounded px-2 py-1 text-cyan-300" />
+                  </label>
+                </div>
+
                 {/* Pursue Behavior Profile */}
                 <div>
                   <div className="flex justify-between text-xs font-mono mb-2">
@@ -1640,7 +1664,7 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
                 </div>
 
                 {/* Ram dash (ramming creatures, e.g. Dreadlot) */}
-                {selectedCreature.id.startsWith('dreadlot') && (
+                {selectedCreature.attackStyle === 'ram' && (
                   <details open className="border border-rose-900/60 rounded p-3 space-y-3 bg-rose-950/20">
                     <summary className="text-[11px] font-mono text-rose-300 font-bold cursor-pointer select-none list-none flex items-start gap-1.5"><span className="text-slate-500">▸</span><span>RAM DASH — lines up for Charge Windup, then bursts into the hull</span></summary>
                     <div>

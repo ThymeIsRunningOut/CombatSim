@@ -121,33 +121,6 @@ export function pxPerSecToKnotsSpeed(pxPerSec: number): number {
 }
 
 /**
- * Canonical baseline speeds (in Knots) for default creatures.
- * Used for proportional scaling when movementSpeed is modified in the Balancing Panel.
- */
-export const DEFAULT_CREATURE_BASELINE_SPEEDS: Record<string, number> = {
-  thunder_leviarch: 20.0,
-  dreadlot: 5.1,
-  veilfangs: 24.0,
-  aetherfin: 14.0,
-};
-
-/**
- * Gets the canonical baseline speed (in Knots) for a creature type.
- * Handles cloned threats (e.g. thunder_leviarch_clone_...) by matching prefix.
- */
-export function getCreatureBaselineSpeedKnots(creatureId: string, fallbackSpeed?: number): number {
-  if (DEFAULT_CREATURE_BASELINE_SPEEDS[creatureId]) {
-    return DEFAULT_CREATURE_BASELINE_SPEEDS[creatureId];
-  }
-  for (const [key, val] of Object.entries(DEFAULT_CREATURE_BASELINE_SPEEDS)) {
-    if (creatureId.startsWith(key)) {
-      return val;
-    }
-  }
-  return fallbackSpeed && fallbackSpeed > 0 ? normalizeSpeedToKnots(fallbackSpeed) : 10.0;
-}
-
-/**
  * Converts speed in Knots to Game Units per second (1 Knot = 4,500 UU/s).
  */
 export function knotsToGameUnits(knots: number): number {

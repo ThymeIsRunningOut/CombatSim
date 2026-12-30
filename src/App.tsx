@@ -5,6 +5,7 @@ import { DEFAULT_WEAPONS, DEFAULT_CREATURES, DEFAULT_BUILDINGS, DEFAULT_CREW_CON
 import { DECK_PRESET_SEED } from './data/deckPresetsSeed';
 import { FLEET_SEED_SPECIES, FLEET_SEED_FACTIONS } from './data/fleetSeed';
 import { DEFAULT_BEHAVIOR_TEMPLATES } from './data/behaviorTemplates';
+import { withCreatureTraits } from './data/creatureTraits';
 import { WeaponDef, CreatureDef, BuildingDef, WeaponSlot, CreatureRuntimeInstance, CrewSimulationConfig, CrewStance, HateMatrix, CombatConfig, FleetSpeciesDef, FleetFactionDef, DeckLoadoutPreset } from './types/combat';
 import { CreatureBehaviorTree } from './types/behavior';
 import { Navbar } from './components/Navbar';
@@ -123,7 +124,7 @@ export function App() {
                   isFlying: c.isFlying ?? base.isFlying ?? false,
                   locomotionType: c.locomotionType ?? base.locomotionType ?? 'non-flying',
                 }
-              : c;
+              : withCreatureTraits(c); // clones and custom creatures saved before the settings existed
           });
           // Ensure all default creatures are present if newly introduced
           for (const def of DEFAULT_CREATURES) {
@@ -292,7 +293,8 @@ export function App() {
           treeMap = { ...treeMap, ...parsed };
         }
       }
-      const sourceTree = treeMap[source.id] || DEFAULT_BEHAVIOR_TEMPLATES[source.id];
+      // The live tree first: the browser's copy can be older than the project file
+      const sourceTree = engineRef.current.behaviorTrees.get(source.id) || treeMap[source.id];
       if (sourceTree) {
         const clonedTree: CreatureBehaviorTree = {
           ...JSON.parse(JSON.stringify(sourceTree)),

@@ -100,7 +100,7 @@ export function calculateBehaviorExposure(weapon: WeaponDef, creature: CreatureD
     } else {
       submersionUptimeRatio = creature.surfaceInterval / (creature.surfaceInterval + creature.underwaterInterval);
     }
-  } else if (creature.id === 'thunder_leviarch' && creature.underwaterInterval && creature.surfaceInterval) {
+  } else if (creature.attackStyle === 'breach' && creature.underwaterInterval && creature.surfaceInterval) {
     submersionUptimeRatio = creature.surfaceInterval / (creature.surfaceInterval + creature.underwaterInterval);
   }
 

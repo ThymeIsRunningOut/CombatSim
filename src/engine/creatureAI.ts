@@ -285,7 +285,7 @@ export function updateCreatureAI(
       }
     } else if (updated.stage === 'Striking') {
       const heading = (behemothCenter as any).heading || 0;
-      const overDeck = def.id === 'thunder_leviarch' && isPointOverDeck(updated.x, updated.y, behemothCenter, heading, 25);
+      const overDeck = def.attackStyle === 'breach' && isPointOverDeck(updated.x, updated.y, behemothCenter, heading, 25);
 
       if (overDeck) {
         updated.flareTimer = (updated.flareTimer || 0) + dt;

@@ -5,6 +5,7 @@ import { CreatureRuntimeInstance, WeaponSlot, CreatureDef, WeaponDef, BuildingDe
 import { Target, Radio, Crosshair, RotateCcw, Timer, Gauge, Users, Shield, Swords, Heart, Box, Grid, Compass, Navigation, ChevronDown, ChevronUp } from 'lucide-react';
 import { calculateAnalyticalTTK } from '../engine/analytics';
 import { Tactical3DView } from './three/Tactical3DView';
+import { activeBehaviorNode, creatureStatusChip } from '../engine/creatureStatus';
 import { GamePortrait, creaturePortrait, creaturePortraitFraming } from './ui/Game';
 import { getBuildingSlotPosition } from '../engine/crew';
 import { deckGridGeometry, DECK_HOLE } from '../engine/deckGrid';
@@ -668,6 +669,7 @@ export const TacticalCanvas: React.FC<TacticalCanvasProps> = ({
        */
       const drawSpeciesBody = (creature: CreatureRuntimeInstance, rIn: number, turnFactor: number, isSelected: boolean, isFlyingLayer: boolean): boolean => {
         let r = rIn;
+        const look = engine.creatureDefs.get(creature.defId)?.appearance;
         const t = performance.now() / 1000;
         let bend = turnFactor * r * 0.45;
         const outline = () => {
@@ -675,7 +677,7 @@ export const TacticalCanvas: React.FC<TacticalCanvasProps> = ({
           ctx.lineWidth = isSelected ? 2.5 : 1.2;
           ctx.stroke();
         };
-        if (creature.defId === 'dreadlot') {
+        if (look === 'dreadlot') {
           // Sperm whale: blunt box head, tapering body, horizontal flukes. Drawn length = 2 x radius.
           r = r * (2 / 3.1);
           // Tail beat: hard, fast fluke strokes while dashing, a slow swim stroke otherwise
@@ -722,7 +724,7 @@ export const TacticalCanvas: React.FC<TacticalCanvasProps> = ({
           ctx.fill();
           return true;
         }
-        if (creature.defId === 'thunder_leviarch') {
+        if (look === 'thunder_leviarch') {
           // Manta ray: wide diamond wings (flapping when airborne), head lobes, thin whip tail
           // Wing beat: big fast strokes in the air and on the take-off run, slow undulation otherwise
           const flap = isFlyingLayer ? Math.sin(t * 7) * 0.18
@@ -767,7 +769,7 @@ export const TacticalCanvas: React.FC<TacticalCanvasProps> = ({
           ctx.stroke();
           return true;
         }
-        if (creature.defId === 'aetherfin') {
+        if (look === 'aetherfin') {
           // Serpent: tapering segmented body undulating as it swims
           const n = 12;
           const len = 3.0 * r;
@@ -1158,7 +1160,7 @@ export const TacticalCanvas: React.FC<TacticalCanvasProps> = ({
             const entHeading = (ent.vx !== undefined && ent.vy !== undefined && (ent.vx !== 0 || ent.vy !== 0))
               ? Math.atan2(ent.vy, ent.vx)
               : (creature.angle * Math.PI) / 180;
-            if (creature.defId === 'veilfangs') {
+            if (def?.appearance === 'veilfangs') {
               ctx.save();
               ctx.translate(ent.x, ent.y);
               ctx.rotate(entHeading);
@@ -1196,11 +1198,11 @@ export const TacticalCanvas: React.FC<TacticalCanvasProps> = ({
 
           // Leviarch bank: tilts toward its sidestep while dodging, full roll during the evasive barrel roll.
           // Top-down, a roll shows as the wingspan foreshortening (cos of the roll angle).
-          if (creature.defId === 'thunder_leviarch') {
+          if (def?.appearance === 'thunder_leviarch') {
             const rs = engine.behaviorRuntimeStates.get(creature.id);
             let target = 0;
             let full: number | null = null;
-            if (rs?.activeNodeId === 'node_tl_barrel_roll') {
+            if (rs && activeBehaviorNode(engine, creature)?.type === 'barrel_roll') {
               full = Math.min(1, rs.nodeTimer / 1.0) * Math.PI * 2;
             } else if ((creature.dodgeTimer ?? 0) > 0 || Math.hypot(creature.dodgeOffX ?? 0, creature.dodgeOffY ?? 0) > 2) {
               const hr = (creature.angle * Math.PI) / 180;
@@ -1364,7 +1366,7 @@ export const TacticalCanvas: React.FC<TacticalCanvasProps> = ({
         const isHoveringDeck = creature.isHoveringDeck ?? (creature.isFlying && inHullX && inHullY);
         const isScrapingHull = creature.isScrapingHull ?? ((creature.underwater || !creature.isFlying) && inHullX && inHullY);
 
-        if (creature.defId === 'thunder_leviarch' && isFlyingLayer && isHoveringDeck) {
+        if (def?.attackStyle === 'breach' && isFlyingLayer && isHoveringDeck) {
           ctx.save();
           // Shadow cast on the deck
           ctx.fillStyle = 'rgba(2, 6, 23, 0.35)';
@@ -1395,7 +1397,7 @@ export const TacticalCanvas: React.FC<TacticalCanvasProps> = ({
         }
 
         // Leviarch Under-Hull Keel Scrape VFX
-        if (creature.defId === 'thunder_leviarch' && !isFlyingLayer && isScrapingHull) {
+        if (def?.attackStyle === 'breach' && !isFlyingLayer && isScrapingHull) {
           ctx.save();
           const time = Date.now() / 70;
           // Grinding friction heat glow along keel
@@ -1473,18 +1475,7 @@ export const TacticalCanvas: React.FC<TacticalCanvasProps> = ({
 
         // Behaviour status chip (what the creature is doing right now)
         {
-          const rs = engine.behaviorRuntimeStates.get(creature.id);
-          let chip: [string, string] | null = null;
-          if (creature.stunned) chip = ['STUNNED', '#facc15'];
-          else if (rs?.activeNodeId === 'node_tl_barrel_roll') chip = ['BARREL ROLL', '#c4b5fd'];
-          else if (creature.spooked) chip = ['DODGE', '#fbbf24'];
-          else if ((creature.dodgeTimer ?? 0) > 0) chip = ['SIDESTEP', '#c4b5fd'];
-          else if (creature.ramPhase === 'windup') chip = [creature.defId === 'dreadlot' ? 'LINING UP' : 'GATHERING', '#fbbf24'];
-          else if (creature.ramPhase === 'charge') chip = [creature.defId === 'dreadlot' ? 'RAM DASH' : 'TAKE-OFF RUN', '#f97316'];
-          else if (creature.isHoveringDeck) chip = ['OVER DECK', '#e7dcc4'];
-          else if (creature.isFlying && !def?.isFlying) chip = ['AIRBORNE', '#e7dcc4'];
-          else if (creature.drainArrived || rs?.activeNodeId?.includes('drain')) chip = ['DRAINING', '#a78bfa'];
-          else if (creature.underwater) chip = ['SUBMERGED', '#38bdf8'];
+          const chip = creatureStatusChip(engine, creature);
           if (chip) {
             ctx.font = 'bold 10px monospace';
             const tw = ctx.measureText(chip[0]).width + 8;
@@ -2442,8 +2433,8 @@ export const TacticalCanvas: React.FC<TacticalCanvasProps> = ({
                 : '—';
               return (
                 <div key={cr.id} className="flex items-center gap-1.5 bg-slate-900 border border-slate-800 rounded-lg px-2 py-0.5 text-[10px] font-mono">
-                  {creaturePortrait(cr.defId)
-                    ? <GamePortrait src={creaturePortrait(cr.defId)!} alt={cr.name} size={18} hostile contain imgStyle={creaturePortraitFraming(cr.defId)} />
+                  {creaturePortrait(engine.creatureDefs.get(cr.defId)?.appearance)
+                    ? <GamePortrait src={creaturePortrait(engine.creatureDefs.get(cr.defId)?.appearance)!} alt={cr.name} size={18} hostile contain imgStyle={creaturePortraitFraming(engine.creatureDefs.get(cr.defId)?.appearance)} />
                     : <span className="w-2 h-2 rounded-full" style={{ backgroundColor: cr.color }} />}
                   <span className="text-slate-200 font-bold">{cr.name}</span>
                   <span className={`${stColor} font-bold uppercase`}>{st}</span>
@@ -2586,8 +2577,8 @@ export const TacticalCanvas: React.FC<TacticalCanvasProps> = ({
                       }`}
                       title={`Spawn single ${c.name}${c.swarmTierName ? ` (${c.swarmTierName})` : ''} to attack the Behemoth`}
                     >
-                      {creaturePortrait(c.id)
-                        ? <GamePortrait src={creaturePortrait(c.id)!} alt={c.name} size={20} hostile contain imgStyle={creaturePortraitFraming(c.id)} />
+                      {creaturePortrait(c.appearance)
+                        ? <GamePortrait src={creaturePortrait(c.appearance)!} alt={c.name} size={20} hostile contain imgStyle={creaturePortraitFraming(c.appearance)} />
                         : <span className="w-2 h-2 rounded-full" style={{ backgroundColor: c.iconColor }} />}
                       <span>{c.name}</span>
                       {c.quantity > 1 && (c.swarmTiers ?? []).length > 0 && (
@@ -2610,8 +2601,8 @@ export const TacticalCanvas: React.FC<TacticalCanvasProps> = ({
                         }`}
                         title={`Spawn ${c.name} as a ${t.name}: ${t.waveCount ?? c.waveCount ?? 1} × ${t.quantity} units (replaces current threats)`}
                       >
-                        {creaturePortrait(c.id)
-                          ? <GamePortrait src={creaturePortrait(c.id)!} alt={t.name} size={20} hostile contain imgStyle={creaturePortraitFraming(c.id)} />
+                        {creaturePortrait(c.appearance)
+                          ? <GamePortrait src={creaturePortrait(c.appearance)!} alt={t.name} size={20} hostile contain imgStyle={creaturePortraitFraming(c.appearance)} />
                           : <span className="w-2 h-2 rounded-full" style={{ backgroundColor: c.iconColor }} />}
                         <span>{t.name}</span>
                         <span className="text-[10px] opacity-70">{t.waveCount ?? c.waveCount ?? 1}×{t.quantity}</span>

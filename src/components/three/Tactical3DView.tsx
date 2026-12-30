@@ -1,3 +1,4 @@
+import { creatureStatusChip } from '../../engine/creatureStatus';
 import React, { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
@@ -12,7 +13,7 @@ import { deckGridGeometry, footprint } from '../../engine/deckGrid';
 import { mergeParts, box, Part } from './lowpoly';
 import { weaponMountGeometry, WeaponMountGeometry } from './weaponModels';
 import { WEAPON_BAYS, WEAPON_BAY_BY_ID, WEAPON_CELL_X_FRAC, isWeaponBay, weaponCellRect } from '../../engine/weaponGrid';
-import { getCreatureModel, isModelledCreature } from './creatureModels';
+import { getCreatureModel } from './creatureModels';
 import { generateWorld, BIOMES } from '../../engine/worldgen';
 import { buildIsland, BIOME_MAP_COLORS } from './islandModels';
 
@@ -117,22 +118,10 @@ function makeWaterTexture(): THREE.CanvasTexture {
 const WATER_TILE_M = 400; // ~80 m cells
 const deg = (d: number) => (d * Math.PI) / 180;
 
-/** Behaviour status chip (what the creature is doing right now). Same rules as the 2D canvas. */
+/** Status chip as in the 2D canvas, plus the Power Barrier's remaining charges. */
 function behaviourChip(engine: SimulationEngine, c: CreatureRuntimeInstance): [string, string] | null {
-  const def = engine.creatureDefs.get(c.defId);
-  const rs = engine.behaviorRuntimeStates.get(c.id);
-  if (c.stunned) return ['STUNNED', '#facc15'];
-  if (c.spooked) return ['DODGE', '#fbbf24'];
-  if ((c.invulnerableTimer ?? 0) > 0) return [`BARRIER ${Math.max(0, Math.ceil(c.barrierCharges ?? 0))}`, '#7dd3fc'];
-  if (rs?.activeNodeId === 'node_tl_barrel_roll') return ['BARREL ROLL', '#c4b5fd'];
-  if ((c.dodgeTimer ?? 0) > 0) return ['SIDESTEP', '#c4b5fd'];
-  if (c.ramPhase === 'windup') return [c.defId === 'dreadlot' ? 'LINING UP' : 'GATHERING', '#fbbf24'];
-  if (c.ramPhase === 'charge') return [c.defId === 'dreadlot' ? 'RAM DASH' : 'TAKE-OFF RUN', '#f97316'];
-  if (c.isHoveringDeck) return ['OVER DECK', '#e7dcc4'];
-  if (c.isFlying && !def?.isFlying) return ['AIRBORNE', '#e7dcc4'];
-  if (c.drainArrived || rs?.activeNodeId?.includes('drain')) return ['DRAINING', '#a78bfa'];
-  if (c.underwater) return ['SUBMERGED', '#38bdf8'];
-  return null;
+  if (!c.stunned && (c.invulnerableTimer ?? 0) > 0) return [`BARRIER ${Math.max(0, Math.ceil(c.barrierCharges ?? 0))}`, '#7dd3fc'];
+  return creatureStatusChip(engine, c);
 }
 
 /** Low-poly cumulus: a few flattened, overlapping blobs with a slightly darker underside. One geometry per variant. */
@@ -420,9 +409,9 @@ export const Tactical3DView: React.FC<Props> = ({ engine, selectedCreatureId, se
     const ensureCreature = (c: CreatureRuntimeInstance): CreatureView => {
       let cv = creatureViews.get(c.id);
       if (cv) return cv;
-      const modelled = isModelledCreature(c.defId);
+      const look = engine.creatureDefs.get(c.defId)?.appearance;
       const group = new THREE.Group();
-      const mat = modelled
+      const mat = look
         ? new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide })
         : new THREE.MeshLambertMaterial({ color: c.color || '#e05252', flatShading: true });
       const tag = { kind: 'creature', id: c.id };
@@ -438,16 +427,16 @@ export const Tactical3DView: React.FC<Props> = ({ engine, selectedCreatureId, se
           scene.add(im); // members live in world space
           return im;
         };
-        if (modelled) {
-          const m = getCreatureModel(c.defId as 'veilfangs');
+        if (look) {
+          const m = getCreatureModel(look);
           const wl = m.limbs.find((l) => l.name === 'wingL');
           const wr = m.limbs.find((l) => l.name === 'wingR');
           swarm = { body: mk(m.body), wingL: wl && mk(wl.geo), wingR: wr && mk(wr.geo), cap };
         } else {
           swarm = { body: mk(new THREE.TetrahedronGeometry(1, 0).scale(1.6, 0.5, 1)), cap };
         }
-      } else if (modelled) {
-        const m = getCreatureModel(c.defId as 'dreadlot');
+      } else if (look) {
+        const m = getCreatureModel(look);
         const body = new THREE.Mesh(m.body, mat);
         body.userData = tag;
         group.add(body);
@@ -490,7 +479,7 @@ export const Tactical3DView: React.FC<Props> = ({ engine, selectedCreatureId, se
         aggro.renderOrder = 2;
         scene.add(aggro);
       }
-      cv = { group, mat, modelled, limbs, swarm, ring, aggro, shield, phase: Math.random() * Math.PI * 2 };
+      cv = { group, mat, modelled: !!look, limbs, swarm, ring, aggro, shield, phase: Math.random() * Math.PI * 2 };
       creatureViews.set(c.id, cv);
       return cv;
     };

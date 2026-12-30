@@ -203,6 +203,12 @@ export interface CreatureDef {
   drainStunCount?: number;        // drained buildings that roll for stun each second (default 1)
   energyWeightDivisor?: number;   // building energy weight is divided by this and rounded up (default 4)
   deckAttackRange?: number;   // Ranged deck attack distance (m)
+  // Special behaviour and looks (Dec 30 2026, data/creatureTraits.ts): read instead of the creature's id
+  attackStyle?: 'strike' | 'ram' | 'breach'; // default strike
+  farPursuit?: 'follow' | 'intercept' | 'regroup'; // once the ship pulls away (default follow)
+  appearance?: 'dreadlot' | 'aetherfin' | 'thunder_leviarch' | 'veilfangs'; // drawing, 3D model and portrait (unset = generic)
+  nodeSpeedBase?: number;     // behaviour-tree speed that equals cruise speed (default 200)
+  nodeKnotsBase?: number;     // tree speeds of 60 or less are knots at this movement speed and scale with it (default: its movementSpeed, i.e. plain knots)
   iconColor: string;
   radius: number;             // Physical collision radius (m)
   emoji?: string;             // Customizable emoji icon for non-swarm creatures (e.g. ⚡, 🦑, 🐉, 🐋, 🦈)

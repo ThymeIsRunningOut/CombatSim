@@ -155,7 +155,12 @@ export const DEFAULT_CREATURES: CreatureDef[] = [
     "spookSpeedMultiplier": 1.03,
     "calmRatePerMin": 5,
     "spikeCrewChance": 0.4,
-    "spikeCrewDamage": 50
+    "spikeCrewDamage": 50,
+    "attackStyle": "breach",
+    "farPursuit": "intercept",
+    "appearance": "thunder_leviarch",
+    "nodeSpeedBase": 300,
+    "nodeKnotsBase": 20
   },
   {
     "id": "dreadlot",
@@ -195,7 +200,11 @@ export const DEFAULT_CREATURES: CreatureDef[] = [
     "aggressionStart": 100,
     "ramTiltMinDeg": 10,
     "ramTiltMaxDeg": 15,
-    "calmRatePerMin": 5
+    "calmRatePerMin": 5,
+    "attackStyle": "ram",
+    "appearance": "dreadlot",
+    "nodeSpeedBase": 120,
+    "nodeKnotsBase": 5.1
   },
   {
     "id": "veilfangs",
@@ -251,7 +260,11 @@ export const DEFAULT_CREATURES: CreatureDef[] = [
         "quantity": 38
       }
     ],
-    "calmRatePerMin": 5
+    "calmRatePerMin": 5,
+    "farPursuit": "regroup",
+    "appearance": "veilfangs",
+    "nodeSpeedBase": 200,
+    "nodeKnotsBase": 24
   },
   {
     "id": "aetherfin",
@@ -300,7 +313,10 @@ export const DEFAULT_CREATURES: CreatureDef[] = [
     "retreatDistanceM": 3000,
     "aggressionStart": 100,
     "calmRatePerMin": 5,
-    "drainHpPerSec": 10
+    "drainHpPerSec": 10,
+    "appearance": "aetherfin",
+    "nodeSpeedBase": 165,
+    "nodeKnotsBase": 14
   }
 ];
 

@@ -246,7 +246,7 @@ export function generateUnrealEnginePackage(
       const uups = knotsSpeedToUnrealUnitsPerSec(knots);
       const radiusMeters = c.radius; // defs are metric
       const radiusUU = radiusMeters * UNREAL_UNITS_PER_METER;
-      const aggroMeters = c.aggroRadiusMeters ?? (c.id === 'thunder_leviarch' ? 2000 : 1000);
+      const aggroMeters = c.aggroRadiusMeters ?? 1000;
       const aggroKnots = aggroMeters / METERS_PER_KNOT;
       const aggroUU = aggroMeters * UNREAL_UNITS_PER_METER;
 

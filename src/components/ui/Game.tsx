@@ -26,7 +26,7 @@ export const GAME_ART = {
   creatureLeviarch: creatureLeviarchUrl,
 } as const;
 
-/** Creature portraits by creature def id (cut-outs of the concept renders on transparent backgrounds). */
+/** Creature portraits by appearance setting (cut-outs of the concept renders on transparent backgrounds). */
 const CREATURE_PORTRAITS: Record<string, string> = {
   dreadlot: creatureDreadlotUrl,
   aetherfin: creatureAetherfinUrl,
@@ -39,20 +39,11 @@ const CREATURE_PORTRAIT_FRAMING: Record<string, React.CSSProperties> = {
   thunder_leviarch: { transform: 'translate(-26%, -4%) scale(1.46)' }, // shifted left onto the face
 };
 
-const portraitBaseId = (defId: string): string | undefined =>
-  CREATURE_PORTRAITS[defId] ? defId : Object.keys(CREATURE_PORTRAITS).find((k) => defId.startsWith(`${k}_`) || defId.startsWith(`${k}-`));
+/** Portrait for a creature's appearance setting (undefined = no art). */
+export const creaturePortrait = (appearance: string | undefined): string | undefined => (appearance ? CREATURE_PORTRAITS[appearance] : undefined);
 
-/** Portrait for a creature def id; clones ("dreadlot_…") reuse their base creature's art. */
-export function creaturePortrait(defId: string | undefined): string | undefined {
-  const base = defId ? portraitBaseId(defId) : undefined;
-  return base ? CREATURE_PORTRAITS[base] : undefined;
-}
-
-/** Image framing for a creature's portrait, if it has a custom one. */
-export function creaturePortraitFraming(defId: string | undefined): React.CSSProperties | undefined {
-  const base = defId ? portraitBaseId(defId) : undefined;
-  return base ? CREATURE_PORTRAIT_FRAMING[base] : undefined;
-}
+/** Image framing for that portrait, if it has a custom one. */
+export const creaturePortraitFraming = (appearance: string | undefined): React.CSSProperties | undefined => (appearance ? CREATURE_PORTRAIT_FRAMING[appearance] : undefined);
 
 const cx = (...parts: Array<string | false | null | undefined>) => parts.filter(Boolean).join(' ');
 

@@ -176,10 +176,6 @@ const BUILDERS: Record<CreatureKind, () => CreatureModelParts> = {
 };
 const cache = new Map<CreatureKind, CreatureModelParts>();
 
-export function isModelledCreature(defId: string): defId is CreatureKind {
-  return defId in BUILDERS;
-}
-
 export function getCreatureModel(kind: CreatureKind): CreatureModelParts {
   let m = cache.get(kind);
   if (!m) {

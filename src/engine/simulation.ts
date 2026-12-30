@@ -473,12 +473,12 @@ export class SimulationEngine {
       color: def.iconColor,
       radius: metersToPx(def.radius), // def in meters, runtime in canvas px
       // The four core creatures are drawn as vector shapes; others fall back to an emoji marker
-      emoji: def.emoji || (!isSwarm && !['thunder_leviarch', 'dreadlot', 'aetherfin', 'veilfangs'].includes(def.id) ? '👾' : undefined),
+      emoji: def.emoji || (!isSwarm && !def.appearance ? '👾' : undefined),
       isFlying,
       locomotionType: isFlying ? 'flying' : 'non-flying',
       isAggroed: true,
       outOfAggroTimer: 0,
-      aggroRadiusMeters: def.aggroRadiusMeters || (def.id === 'thunder_leviarch' ? 2000 : 1000),
+      aggroRadiusMeters: def.aggroRadiusMeters || 1000,
       aggroDropDuration: def.aggroDropDuration || 10.0,
     };
 
@@ -1802,7 +1802,7 @@ export class SimulationEngine {
       }
 
       // Aggro radius (m): engagement range for hated targets; the Behemoth staying outside it erodes aggression
-      const aggroRadiusM = creature.aggroRadiusMeters ?? def.aggroRadiusMeters ?? (def.id === 'thunder_leviarch' ? 2000 : 1000);
+      const aggroRadiusM = creature.aggroRadiusMeters ?? def.aggroRadiusMeters ?? 1000;
       const aggroRadiusPx = metersToPx(aggroRadiusM);
       const distToBehemothPx = distance(creature.x, creature.y, this.vesselCenter.x, this.vesselCenter.y);
 
@@ -1954,11 +1954,13 @@ export class SimulationEngine {
         }
       }
 
-      // Update spatial hover / scrape state for Thunder Leviarch (Behemoth target only)
-      if (creature.defId === 'thunder_leviarch' && !targetCreature) {
+      // Hover / scrape state of breaching creatures (Behemoth target only)
+      if (def.attackStyle === 'breach' && !targetCreature) {
         const overDeck = isPointOverDeck(creature.x, creature.y, this.vesselCenter, this.behemoth.heading, 15);
         const runtimeState = this.behaviorRuntimeStates.get(creature.id);
-        const isExecutingTailScrape = runtimeState && (runtimeState.currentStateId === 'state_tail_scrape' || runtimeState.activeNodeId === 'node_tl_tail_scrape');
+        // In the state whose strike goes for the hull (the keel scrape)
+        const isExecutingTailScrape = !!tree && !!runtimeState && tree.nodes.some((n) => n.type === 'deal_damage' && n.damageTarget === 'hull' &&
+          (n.stateId === runtimeState.currentStateId || n.id === runtimeState.activeNodeId));
 
         creature.isHoveringDeck = overDeck && (creature.isFlying || (creature.altitudeRatio !== undefined && creature.altitudeRatio > 0.35));
         creature.isScrapingHull = overDeck && (creature.underwater || !creature.isFlying) && !!isExecutingTailScrape;
@@ -2550,7 +2552,7 @@ export class SimulationEngine {
       isPointOverDeck(creature.x, creature.y, this.vesselCenter, this.behemoth.heading, 35);
 
     let target = ev.target || def.attackTarget || 'hull';
-    if (creature.defId === 'thunder_leviarch') {
+    if (def.attackStyle === 'breach') {
       if (isOverDeck || creature.isFlying) {
         target = 'buildings';
       } else if (isUnderVessel || creature.underwater) {
@@ -2576,7 +2578,7 @@ export class SimulationEngine {
       this.behemoth.hullHp = Math.max(0, this.behemoth.hullHp - ev.damage);
       this.behemoth.hullHitFlash = 0.5;
       this.stats.totalDamageTakenByBehemoth += ev.damage;
-      if (!isRam && (isUnderVessel || ev.type === 'HULL_SCRAPE' || creature.defId === 'thunder_leviarch')) {
+      if (!isRam && (isUnderVessel || ev.type === 'HULL_SCRAPE' || def.attackStyle === 'breach')) {
         if (def.scrapeCausesTilt !== false) {
           const scrapeSide = ev.strikeSide || (creature.y < this.vesselCenter.y ? 'port' : 'starboard');
           const frictionTilt = (scrapeSide === 'port' ? -1 : 1) * Math.min(3.5, (ev.ramMass || 6) * 0.35);
@@ -2630,7 +2632,7 @@ export class SimulationEngine {
         this.stats.buildingsDestroyed++;
         this.addLog(`${pick.slot.building!.name} was DESTROYED by ${creature.name}!`, 'danger');
       } else {
-        if (isOverDeck || creature.defId === 'thunder_leviarch') {
+        if (isOverDeck || def.attackStyle === 'breach') {
           this.addLog(`[AERIAL DECK STRIKE] ${creature.name} hovering over deck hit ${pick.slot.building!.name} for ${Math.round(ev.damage)} DMG!`, 'danger');
         } else {
           this.addLog(`${creature.name} damaged ${pick.slot.building!.name} (${Math.round(pick.slot.health)}/${pick.slot.maxHealth}).`, 'warn');
@@ -2642,7 +2644,7 @@ export class SimulationEngine {
         this.stats.buildingsDestroyed++;
         this.addLog(`Weapon mount ${pick.slot.id.toUpperCase()} was DESTROYED by ${creature.name}!`, 'danger');
       } else {
-        if (isOverDeck || creature.defId === 'thunder_leviarch') {
+        if (isOverDeck || def.attackStyle === 'breach') {
           this.addLog(`[AERIAL DECK STRIKE] ${creature.name} hovering over deck hit weapon mount ${pick.slot.id.toUpperCase()} for ${Math.round(ev.damage)} DMG!`, 'danger');
         } else {
           this.addLog(`${creature.name} damaged weapon mount ${pick.slot.id.toUpperCase()} (${Math.round(pick.slot.health)}/${pick.slot.maxHealth}).`, 'warn');

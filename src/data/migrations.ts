@@ -9,6 +9,7 @@
  *                   distanceThreshold (m); minGlideSpeed (kts)
  * The engine still runs in canvas px internally and converts at the boundary (metersToPx).
  */
+import { withCreatureTraits } from './creatureTraits';
 import { CANVAS_METERS_PER_PX } from '../engine/measurements';
 
 export const UNITS_VERSION = 'metric-v2';
@@ -122,6 +123,11 @@ export function migrateBehaviorTreeToMetric(tree: any): any {
  * UNITS_VERSION. Snapshots already tagged `units: 'metric-v1'` are returned unchanged.
  */
 export function migratePresetSnapshot<T extends Record<string, any>>(data: T): T {
+  const out = migrateSnapshotUnits(data);
+  return out && typeof out === 'object' && Array.isArray(out.creatures) ? { ...out, creatures: out.creatures.map(withCreatureTraits) } : out;
+}
+
+function migrateSnapshotUnits<T extends Record<string, any>>(data: T): T {
   if (data && typeof data === 'object' && data.units === UNITS_VERSION && Array.isArray(data.weapons)) {
     return { ...data, weapons: data.weapons.map(mergeWeaponRange) };
   }

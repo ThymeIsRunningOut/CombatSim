@@ -1,3 +1,4 @@
+import { DEFAULT_NODE_SPEED_BASE } from '../data/creatureTraits';
 import {
   CreatureBehaviorTree,
   BehaviorNode,
@@ -7,7 +8,7 @@ import {
 import { CreatureRuntimeInstance, CreatureDef, WeaponSlot, AttackTarget, BuildingSlot } from '../types/combat';
 import { random } from './rng';
 import { distance, angleBetween } from './math';
-import { creatureAccelToPxPerSec2, knotsSpeedToPxPerSec, normalizeSpeedToKnots, getCreatureBaselineSpeedKnots, metersToPx, LEGACY_PX_SPEED_RESCALE, CROWD_DISPERSION_DEFAULT_M } from './measurements';
+import { creatureAccelToPxPerSec2, knotsSpeedToPxPerSec, normalizeSpeedToKnots, metersToPx, LEGACY_PX_SPEED_RESCALE, CROWD_DISPERSION_DEFAULT_M } from './measurements';
 import { CREATURE_AGGRESSION_THRESHOLDS } from './relations';
 import { isPointOverDeck, worldToDeckLocal, deckLocalToWorld, getBuildingSlotWorldPosition } from './navigation';
 
@@ -242,24 +243,19 @@ export function tickCreatureBehavior(
 
   // Base speed scaled from canonical Knots to simulation pixels/second
   const baseSpeedPx = knotsSpeedToPxPerSec(def.movementSpeed);
-  const baselineKnots = getCreatureBaselineSpeedKnots(def.id, def.movementSpeed);
+  const baselineKnots = normalizeSpeedToKnots(def.nodeKnotsBase || def.movementSpeed);
   const currentKnots = normalizeSpeedToKnots(def.movementSpeed);
   const speedScaleRatio = baselineKnots > 0 ? (currentKnots / baselineKnots) : 1.0;
 
-  // Map legacy pixel base speeds to calculate accurate relative ratios
-  const LEGACY_CREATURE_BASE_SPEEDS: Record<string, number> = {
-    thunder_leviarch: 300,
-    dreadlot: 120,
-    veilfangs: 200,
-    aetherfin: 165,
-  };
+  // Special behaviour comes from the creature's settings, never from its id (data/creatureTraits.ts)
+  const rams = def.attackStyle === 'ram';
+  const breaches = def.attackStyle === 'breach';
 
   const resolveSpeedPx = (nodeSpeed?: number, fallbackMultiplier: number = 1.0): number => {
     if (nodeSpeed !== undefined && nodeSpeed !== null) {
       if (nodeSpeed > 60) {
-        // Legacy px/s value: convert to relative ratio against legacy baseline, then scale by current baseSpeedPx
-        const legacyBase = LEGACY_CREATURE_BASE_SPEEDS[def.id] || 200;
-        const ratio = nodeSpeed / legacyBase;
+        // On the creature's tree speed scale (nodeSpeedBase = cruise speed)
+        const ratio = nodeSpeed / (def.nodeSpeedBase || DEFAULT_NODE_SPEED_BASE);
         return baseSpeedPx * ratio;
       }
       // Modern Knots value: scale by canonical speed
@@ -301,7 +297,7 @@ export function tickCreatureBehavior(
 
   // Locomotion underwater state override
   let divingDelayedByDeck = false;
-  if (updatedCreature.defId === 'thunder_leviarch' && currentNode.underwater && !updatedCreature.underwater) {
+  if (breaches && currentNode.underwater && !updatedCreature.underwater) {
     const heading = behemothCenter.heading || 0;
     const overDeck = isPointOverDeck(updatedCreature.x, updatedCreature.y, behemothCenter, heading, 25);
     if (overDeck) {
@@ -369,7 +365,7 @@ export function tickCreatureBehavior(
       } else {
         updatedCreature.depthRatio = Math.max(0, updatedCreature.depthRatio - dt * 1.5);
       }
-    } else if (updatedCreature.defId === 'dreadlot' && updatedCreature.underwater &&
+    } else if (rams && updatedCreature.underwater &&
       (currentNode.type === 'deal_damage' || currentNode.type === 'retreat')) {
       // Post-ram drift under the hull: the retreat node resurfaces it once clear of the hull
     } else if (currentNode.type !== 'hide') {
@@ -426,6 +422,16 @@ export function tickCreatureBehavior(
     }
   };
 
+  // Calls the attack squads off: back to the tree's flocking node as one swarm
+  const regroupSwarm = (reason: string) => {
+    const flock = tree.nodes.find((n) => n.type === 'boids_flock');
+    const cruise = flock && tree.states.find((s) => s.id === flock.stateId);
+    if (cruise) transitionToState(cruise.name, reason);
+    if (flock) updatedState.activeNodeId = flock.id;
+    updatedState.swarmGroups = [];
+    updatedState.nodeTimer = 0;
+  };
+
   // General reactive on-hit trigger check (e.g. Leviarch barrel roll evasion or panic scatter)
   if (currentNode.onHitNodeId) {
     const isHitRecent = updatedState.lastHitPoint && (simTime - updatedState.lastHitPoint.time <= 0.35);
@@ -439,19 +445,18 @@ export function tickCreatureBehavior(
   }
 
   // -------------------------------------------------------------
-  // THUNDER LEVIARCH: PREDICTIVE APEX INTERCEPT PURSUIT
+  // farPursuit 'intercept' (Thunder Leviarch): PREDICTIVE APEX INTERCEPT PURSUIT
   // -------------------------------------------------------------
   // When Behemoth is outside Leviarch's aggro radius (2km = 1040px at 0.52 px/m),
   // Leviarch enters Predictive Apex Intercept pursuit: calculates Behemoth lead position along its heading/speed,
   // dives deep (+40% sprint speed), and cuts off Behemoth's forward bow instead of trailing astern.
   // Once Behemoth is in its aggro radius (<= 2km), Leviarch returns to its usual attacking behavior (Stalking Orbit & Attack Tree).
-  if (updatedCreature.defId === 'thunder_leviarch') {
-    const aggroRadiusM = updatedCreature.aggroRadiusMeters ?? def.aggroRadiusMeters ?? 2000;
+  if (def.farPursuit === 'intercept') {
+    const aggroRadiusM = updatedCreature.aggroRadiusMeters ?? def.aggroRadiusMeters ?? 1000;
     const aggroRadiusPx = metersToPx(aggroRadiusM);
 
     const isMidAirStrike = updatedCreature.isHoveringDeck ||
-      currentNode.id === 'node_tl_apex_glide' ||
-      currentNode.id === 'node_tl_fire_spikes' ||
+      (currentNode.isFlying && (currentNode.type === 'wait_idle' || currentNode.type === 'deal_damage')) ||
       divingDelayedByDeck;
 
     if (!isMidAirStrike && distToBehemoth > aggroRadiusPx) {
@@ -493,24 +498,22 @@ export function tickCreatureBehavior(
         updatedCreature.underwater = false;
         updatedCreature.depthRatio = 0.0;
         updatedCreature.stage = 'Surfacing';
-        advanceTo('node_tl_stalk_orbit', 'Behemoth reached 2km aggro radius: Returning to usual attacking behavior (Stalking Orbit)');
+        advanceTo(tree.nodes.find((n) => n.type === 'charge_orbit')?.id, 'Behemoth reached 2km aggro radius: Returning to usual attacking behavior (Stalking Orbit)');
       }
     }
   }
 
   // -------------------------------------------------------------
-  // VEILFANGS: SWARM FORMATION PURSUIT
+  // farPursuit 'regroup' (Veilfangs): SWARM FORMATION PURSUIT
   // -------------------------------------------------------------
   // When Behemoth moves away (beyond SWARM_SQUAD_ABORT), Veilfangs chase Behemoth
   // in their cohesive Boids swarm formation, rather than getting scattered in 3-5 squad assaults.
   // (Was 280px — inside the 300px orbit ring, so squads aborted instantly once the ring was held.)
-  if (updatedCreature.defId === 'veilfangs') {
+  if (def.farPursuit === 'regroup') {
     if (distToBehemoth > SWARM_SQUAD_ABORT) {
-      if (updatedState.currentStateId === 'state_group_assault' || (updatedState.swarmGroups && updatedState.swarmGroups.length > 0)) {
-        transitionToState('Cruising Swarm', 'Behemoth outdistanced assault squads - regrouping into full swarm pursuit');
-        updatedState.activeNodeId = 'node_v1';
-        updatedState.swarmGroups = [];
-        updatedState.nodeTimer = 0;
+      const inAssault = tree.nodes.some((n) => n.stateId === updatedState.currentStateId && n.type === 'group_approach_building');
+      if (inAssault || (updatedState.swarmGroups && updatedState.swarmGroups.length > 0)) {
+        regroupSwarm('Behemoth outdistanced assault squads - regrouping into full swarm pursuit');
       }
     }
   }
@@ -526,7 +529,7 @@ export function tickCreatureBehavior(
 
       // DREADLOT RAM: cruise in, line up (slow, head down) for chargeWindup s, then accelerate into the hull.
       // The node completes the moment the body touches the hull, so the ram lands on contact.
-      if (updatedCreature.defId === 'dreadlot') {
+      if (rams) {
         if (updatedState.chargeNodeId !== currentNode.id) {
           updatedState.chargeNodeId = currentNode.id;
           updatedState.chargePhase = 'cruise';
@@ -656,7 +659,7 @@ export function tickCreatureBehavior(
       const strikeCooldown = currentNode.cooldown ?? 1.5;
 
       // Dreadlot coasts under the hull after the ram (slow water drag)
-      if (updatedCreature.defId === 'dreadlot' && !updatedCreature.isFlying) {
+      if (rams && !updatedCreature.isFlying) {
         const drag = Math.exp(-0.6 * dt);
         updatedCreature.vx *= drag;
         updatedCreature.vy *= drag;
@@ -675,7 +678,7 @@ export function tickCreatureBehavior(
         updatedState.dealtDamageInCurrentNode = true;
 
         // Dreadlot: the impact sheds most of its speed, then momentum carries it down and under the hull
-        if (updatedCreature.defId === 'dreadlot') {
+        if (rams) {
           updatedCreature.vx *= 0.5;
           updatedCreature.vy *= 0.5;
           updatedCreature.underwater = true;
@@ -687,7 +690,7 @@ export function tickCreatureBehavior(
         const isUnderVessel = updatedCreature.underwater || !updatedCreature.isFlying;
 
         let strikeTarget = currentNode.damageTarget || def.attackTarget || 'hull';
-        if (updatedCreature.defId === 'thunder_leviarch') {
+        if (breaches) {
           if (isHoveringDeck) {
             strikeTarget = 'buildings';
           } else if (isUnderVessel) {
@@ -696,7 +699,7 @@ export function tickCreatureBehavior(
         }
 
         // Dreadlot's ram is a ram (tilt impulse) even though it dives under the hull right after impact
-        const evType = updatedCreature.defId === 'dreadlot' ? 'RAM_IMPACT'
+        const evType = rams ? 'RAM_IMPACT'
           : isUnderVessel ? 'HULL_SCRAPE' : (def.canShootDeck || isHoveringDeck ? 'SHOOT_DECK' : 'RAM_IMPACT');
 
         // Deck-shooting creatures (Leviarch) fire a spike volley: N spikes, each hitting a random hull/building target
@@ -736,7 +739,7 @@ export function tickCreatureBehavior(
       // DREADLOT SLIDE-UNDER (matches the game's animation cycle): after the ram it keeps going, slides under the keel
       // to the opposite side, surfaces once clear of the hull and swims straight out to the retreat distance, so the
       // next ram comes from that side. Worked out in deck-local space so it holds while the Behemoth moves and turns.
-      if (updatedCreature.defId === 'dreadlot' && behemothCenter.width && behemothCenter.height) {
+      if (rams && behemothCenter.width && behemothCenter.height) {
         const heading = behemothCenter.heading ?? 0;
         const l = worldToDeckLocal(updatedCreature.x, updatedCreature.y, behemothCenter, heading);
         if (updatedState.slideNodeId !== currentNode.id) {
@@ -778,7 +781,7 @@ export function tickCreatureBehavior(
       }
 
       if (retreatMeasured < retreatDist) {
-        if (updatedCreature.defId === 'thunder_leviarch' && divingDelayedByDeck) {
+        if (breaches && divingDelayedByDeck) {
           // Deck escape active: handled smoothly by deck exit acceleration to avoid spinning over turning hull
         } else {
           // Smoothly bank and carve a small turning circle away from the Behemoth
@@ -836,7 +839,7 @@ export function tickCreatureBehavior(
         updatedCreature.vy *= drag;
 
         // If Thunder Leviarch is hovering over the deck during Behemoth turns, turn slightly and accelerate off the deck
-        if (updatedCreature.defId === 'thunder_leviarch') {
+        if (breaches) {
           const heading = behemothCenter.heading || 0;
           const overDeck = isPointOverDeck(updatedCreature.x, updatedCreature.y, behemothCenter, heading, 25);
           if (overDeck) {
@@ -991,10 +994,7 @@ export function tickCreatureBehavior(
         updatedState.orbitAngle = angleBetween(behemothCenter.x, behemothCenter.y, updatedCreature.x, updatedCreature.y);
       }
 
-      const isFigureEight =
-        currentNode.orbitPattern === 'figure_eight' ||
-        def.id === 'thunder_leviarch' ||
-        updatedCreature.defId === 'thunder_leviarch';
+      const isFigureEight = currentNode.orbitPattern === 'figure_eight';
 
       let targetX: number;
       let targetY: number;
@@ -1311,10 +1311,7 @@ export function tickCreatureBehavior(
       const distToVessel = distance(updatedCreature.x, updatedCreature.y, behemothCenter.x, behemothCenter.y);
       if (distToVessel > SWARM_SQUAD_ABORT) {
         // Vessel outran the attack squads - abort squad assault and return to full swarm pursuit
-        transitionToState('Cruising Swarm', 'Vessel outran attack squads - regrouping into full swarm pursuit');
-        updatedState.activeNodeId = 'node_v1';
-        updatedState.swarmGroups = [];
-        updatedState.nodeTimer = 0;
+        regroupSwarm('Vessel outran attack squads - regrouping into full swarm pursuit');
         break;
       }
 
