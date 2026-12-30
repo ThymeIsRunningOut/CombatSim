@@ -2113,16 +2113,11 @@ export class SimulationEngine {
       this.creatureDefs,
       this.vesselCenter,
       dt,
-      this.combatConfig.underwaterDamageReduction,
-      // Swarm PDW hits go through the per-bat damage path (single-target, discrete hit), like a Gatling round
+      // PDW hits follow the same rules as turret hits (a single-target, discrete hit like a Gatling round)
       (creature, rawDamage, hitX, hitY) => this.applyDamageToCreature(creature, 'Physical', rawDamage, 0, hitX, hitY, 0, false)
     );
 
     this.crewAgents = crewResult.agents;
-    // Crew PDW hits (armor or HP, or blocked by a barrier) also count as Behemoth hits for the calming clock
-    for (const c of shipHostiles) {
-      if (c.pdwHitThisTick) { c.lastBehemothHitTime = this.timeElapsed; c.pdwHitThisTick = false; }
-    }
     if (crewResult.pdwShots.length > 0) {
       this.pdwShots.push(...crewResult.pdwShots);
     }
@@ -3565,8 +3560,8 @@ export class SimulationEngine {
         this.addLog(`[DODGE] ${creature.name} flinches from a heavy hit and dashes around the ship`, 'warn');
       }
     }
-    // Calming clock: any hit by a Behemoth weapon (turret) resets it, even one a barrier blocks, one that only chips
-    // armor, or one fully stopped by AC (crew PDW hits: see pdwHitThisTick after the crew tick)
+    // Calming clock: any hit by a Behemoth weapon (turret or crew PDW) resets it, even one a barrier blocks, one that only
+    // chips armor, or one fully stopped by AC
     if (rawAmount > 0 && this.damageSource.kind === 'behemoth') creature.lastBehemothHitTime = this.timeElapsed;
     // Power Barrier: blocks the whole hit and spends charges; drops when they run out
     if ((creature.invulnerableTimer ?? 0) > 0) {

@@ -8,7 +8,7 @@ import {
   CreatureDef,
   BehemothState,
 } from '../types/combat';
-import { distance, angleBetween, calculateDamageAgainstCreature } from './math';
+import { distance, angleBetween } from './math';
 import { creatureAttackTargets } from './relations';
 import { flightDeckBoundsLocal } from './navigation';
 import { slotFootprintPos, BuildingFootprintPos, deckOccupancy, approachCells, deckGridGeometry, cellCenter, cellAt, DECK_COLS, DECK_ROWS, isDeckCell } from './deckGrid';
@@ -151,10 +151,9 @@ export function tickCrewSimulation(
   creatureDefs: Map<string, CreatureDef>,
   vesselCenter: { x: number; y: number; width: number; height: number },
   dt: number,
-  underwaterDamageReduction = 0.65, // CombatConfig: PDW hits on submerged creatures are reduced like turret hits
-  /** Engine's per-unit damage path for swarm hits (`applyDamageToCreature`): the shot hits the bat nearest the aim
-   *  point, which can die, so waves trigger and the flock scatters. Without it swarms take pool damage (old behaviour). */
-  applySwarmHit?: (creature: CreatureRuntimeInstance, rawDamage: number, hitX: number, hitY: number) => void
+  /** A PDW hit, by the engine's rules for every hit on a creature (`applyDamageToCreature`): barrier, underwater, armor,
+   *  fighting back, calming, stats. Swarms: it hits the live bat nearest the aim point. */
+  hitCreature: (creature: CreatureRuntimeInstance, rawDamage: number, hitX: number, hitY: number) => void
 ): CrewSimulationResult {
   const config = behemoth.crewConfig;
   const inCombat = !!behemoth.inCombat;
@@ -434,14 +433,7 @@ export function tickCrewSimulation(
 
             // Fire PDW shot on the move!
             const def = creatureDefs.get(closestThreat.defId);
-            closestThreat.pdwHitThisTick = true; // counts as a Behemoth hit: keeps the creature from calming
-            if (def && (closestThreat.invulnerableTimer ?? 0) > 0) {
-              // Power Barrier up: the shot spends one charge instead of dealing damage
-              if (closestThreat.barrierCharges !== undefined) {
-                closestThreat.barrierCharges -= 1;
-                if (closestThreat.barrierCharges <= 0) { closestThreat.barrierCharges = 0; closestThreat.invulnerableTimer = 0; }
-              }
-            } else if (def) {
+            if (def) {
               // Shooter position (world space) for the hit and the tracer
               const agentWorld = deckLocalToWorld(agent.x, agent.y, vesselCenter, heading);
               // Aim point: the nearest live bat of a swarm, otherwise a spot on the creature's body
@@ -458,25 +450,7 @@ export function tickCrewSimulation(
                 aimX += (random() - 0.5) * 2 * r;
                 aimY += (random() - 0.5) * 2 * r;
               }
-              if (closestThreat.isSwarm && closestThreat.swarmEntities?.length && applySwarmHit) {
-                // Swarms: the shot hits the bat it aims at, through the engine's per-bat path (underwater, AC and the
-                // minimum 1 are applied there; the bat dies at 0 HP, so later waves trigger)
-                applySwarmHit(closestThreat, pdwDamage, aimX, aimY);
-              } else {
-                const underwater = closestThreat.underwater ? 1 - Math.max(0, Math.min(1, underwaterDamageReduction)) : 1;
-                const dmgResult = calculateDamageAgainstCreature(
-                  'Physical',
-                  pdwDamage * underwater,
-                  closestThreat.physicalArmor,
-                  closestThreat.armorClass,
-                  closestThreat.energyResistance
-                );
-
-                if (closestThreat.physicalArmor > 0) {
-                  closestThreat.physicalArmor = Math.max(0, closestThreat.physicalArmor - dmgResult.armorDamage);
-                }
-                closestThreat.hp = Math.max(0, closestThreat.hp - dmgResult.hpDamage);
-              }
+              hitCreature(closestThreat, pdwDamage, aimX, aimY);
               // Visual PDW tracer in world space
               pdwShots.push({
                 id: `pdw_${Date.now()}_${random()}`,

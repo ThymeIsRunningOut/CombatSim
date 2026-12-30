@@ -10,6 +10,7 @@ import {
 } from '../../types/behavior';
 import { CreatureDef, WeaponDef, CreatureRuntimeInstance } from '../../types/combat';
 import { SimulationEngine } from '../../engine/simulation';
+import { SIM_STEP_S } from '../../engine/clock';
 import { DEFAULT_BEHAVIOR_TEMPLATES } from '../../data/behaviorTemplates';
 import { NodePalette } from './NodePalette';
 import { NodeCanvas } from './NodeCanvas';
@@ -752,7 +753,7 @@ export const BehaviorEditor: React.FC<BehaviorEditorProps> = ({
           onSpawnCreature(selectedCreatureDefId);
         }}
         onStep={() => {
-          engine.tick(0.1);
+          for (let i = 0; i < 6; i++) engine.tick(SIM_STEP_S); // 0.1 s
         }}
         simSpeed={simSpeed}
         onSetSpeed={(spd) => setSimSpeed(spd)}

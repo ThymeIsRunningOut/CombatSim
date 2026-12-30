@@ -6,6 +6,7 @@ import { DECK_PRESET_SEED } from './data/deckPresetsSeed';
 import { FLEET_SEED_SPECIES, FLEET_SEED_FACTIONS } from './data/fleetSeed';
 import { DEFAULT_BEHAVIOR_TEMPLATES } from './data/behaviorTemplates';
 import { withCreatureTraits } from './data/creatureTraits';
+import { createLiveClock } from './engine/clock';
 import { WeaponDef, CreatureDef, BuildingDef, WeaponSlot, CreatureRuntimeInstance, CrewSimulationConfig, CrewStance, HateMatrix, CombatConfig, FleetSpeciesDef, FleetFactionDef, DeckLoadoutPreset } from './types/combat';
 import { CreatureBehaviorTree } from './types/behavior';
 import { Navbar } from './components/Navbar';
@@ -562,14 +563,14 @@ export function App() {
   useEffect(() => {
     let lastTime = performance.now();
     let frameId: number;
+    const clock = createLiveClock((dt) => engineRef.current.tick(dt)); // fixed 1/60 s steps, as in the headless runs
 
     const loop = (currentTime: number) => {
-      const deltaSec = Math.min(0.1, (currentTime - lastTime) / 1000);
+      const deltaSec = (currentTime - lastTime) / 1000;
       lastTime = currentTime;
 
       if (isRunning) {
-        const effectiveDt = deltaSec * simSpeed;
-        engineRef.current.tick(effectiveDt);
+        clock.advance(deltaSec, simSpeed);
         // Force React component re-render for UI telemetry
         setTickCounter((prev) => prev + 1);
       }

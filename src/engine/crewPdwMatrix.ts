@@ -12,7 +12,7 @@ import { MEASURED_RULES_VERSION, MEASURED_SPEED_KTS, measuredTurnForSeed, measur
  */
 export const CREW_PDW_COUNTS = [10, 20, 30, 40];
 export const CREW_PDW_MAX_SECONDS = 900;
-const CREW_PDW_METHOD = 'crew-pdw-v1';
+const CREW_PDW_METHOD = 'crew-pdw-v1-shared-hit-rules';
 
 export interface CrewPdwEncounter {
   key: string;            // `${creatureId}` or `${creatureId}:${tierId}`

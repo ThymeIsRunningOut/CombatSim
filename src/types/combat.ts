@@ -440,7 +440,6 @@ export interface CreatureRuntimeInstance {
   spookDir?: number;            // +1 / -1: direction around the Behemoth
   spookArmed?: boolean;         // false after a spook until the creature's next attack (undefined = armed)
   lastBehemothHitTime?: number; // sim time of the last hit by a Behemoth weapon (spawn time until hit): drives calming
-  pdwHitThisTick?: boolean;     // set by the crew tick when a crew PDW shot hit this creature (armor, HP or barrier)
   aggressionState?: AggressionState;
   targetKind?: 'behemoth' | 'creature' | null; // current attack target (from the Hate Matrix)
   targetCreatureId?: string | null;
