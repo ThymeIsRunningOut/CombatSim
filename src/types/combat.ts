@@ -248,6 +248,11 @@ export interface WeaponSlot {
   maxHealth: number;
   powerDrawActive: boolean;
   hitFlashTimer?: number; // Red blink timer when hit by creature
+  /** Weapon crew (Dec 30 2026): one crew slot per weapon, a workplace. The crew member's assignedJobSlotId = this mount's
+   *  id is the source of truth; these fields are derived every tick (engine.refreshWeaponCrew). */
+  crewState?: 'manned' | 'unmanned' | 'away'; // away = the gunner took a PDW (engaged). Only manned weapons fire
+  gunnerId?: string | null;
+  crewDamageMul?: number;    // raw damage multiplier from the gunner (Defence: 1 + crewConfig.defenceDamageBonus)
 }
 
 export interface BehemothState {
@@ -306,6 +311,8 @@ export interface CrewSimulationConfig {
   pdwRange: number;         // crew PDW range in m (preset: 192.3)
   pdwFireRate: number;      // crew PDW shots per second (default: 1.5)
   speciesMix?: Partial<Record<CrewSpecies, number>>; // relative species weights for generated crew (default: all human)
+  specializationChance?: number; // chance that a crew member has a specialization, split evenly over the four (default 0.15)
+  defenceDamageBonus?: number;   // Defence crew: extra weapon and PDW damage, before armor (default 0.25 = +25%)
   /** Dangerous event (storm) vs combat: true = armed crew shelter too; false / missing = armed crew keep fighting
    *  in combat, everyone else with housing shelters. Default Off (Dec 8 2026). */
   dangerousEventOverridesCombat?: boolean;

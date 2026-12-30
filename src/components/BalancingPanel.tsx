@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { StatHelp } from './StatHelp';
+import { SliderInput } from './SliderInput';
 import { WeaponDef, CreatureDef, BuildingDef, DamageType, TrajectoryType, AmmoType, CrewSimulationConfig, HateMatrix, CombatConfig, FleetSpeciesDef, FleetFactionDef, DeckLoadoutPreset } from '../types/combat';
 import { FleetEditor } from './FleetEditor';
 import { FleetTTKPanel } from './FleetTTKPanel';
@@ -10,6 +11,7 @@ import { CreatureBehaviorTree } from '../types/behavior';
 import { Sliders, Plus, X, Edit2, Check, RefreshCw, Save, Shield, Heart, Copy, Users, Swords, Skull, Zap, AlertTriangle, Download, Upload, Compass, Box } from 'lucide-react';
 import { TTKMatrix } from './TTKMatrix';
 import { DEFAULT_CREW_CONFIG } from '../data/presets';
+import { CREW_SPECIALIZATION_CHANCE, DEFENCE_DAMAGE_BONUS, expectedDefenceCrew } from '../data/crewTraits';
 import {
   normalizeSpeedToKnots,
   formatSpeedDisplay,
@@ -606,8 +608,7 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
                     <span className="text-cyan-200 font-semibold">Fire Duration (Active Firing Time)<StatHelp k="weapon.fireDuration" /></span>
                     <span className="text-cyan-400 font-bold">{selectedWeapon.fireDuration || 3.0}s</span>
                   </div>
-                  <input
-                    type="range"
+                  <SliderInput unit="s" typedMin={0.05}
                     min="0.2"
                     max="15.0"
                     step="0.1"
@@ -627,8 +628,7 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
                       <span className="text-slate-300">Damage Per Second (DPS) — {isBeamWeapon(selectedWeapon) ? 'beam, first target' : 'spray, every target in cone'}<StatHelp k="weapon.dps" /></span>
                       <span className="text-cyan-400 font-bold">{selectedWeapon.dps}</span>
                     </div>
-                    <input
-                      type="range"
+                    <SliderInput typedMin={0}
                       min="1"
                       max="1000"
                       step="1"
@@ -646,8 +646,7 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
                       <span className="text-slate-300">Damage Per Projectile (DPP)<StatHelp k="weapon.dpp" /></span>
                       <span className="text-cyan-400 font-bold">{selectedWeapon.dpp}</span>
                     </div>
-                    <input
-                      type="range"
+                    <SliderInput typedMin={0}
                       min="5"
                       max="1200"
                       step="5"
@@ -663,8 +662,7 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
                       <span className="text-slate-300">Fire Rate (shots/sec during burst)<StatHelp k="weapon.fireRate" /></span>
                       <span className="text-cyan-400 font-bold">{selectedWeapon.fireRate}</span>
                     </div>
-                    <input
-                      type="range"
+                    <SliderInput unit="/s" typedMin={0.01}
                       min="0.1"
                       max="25"
                       step="0.1"
@@ -682,8 +680,7 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
                     <span className="text-slate-300">Range (Distance)<StatHelp k="weapon.distance" /></span>
                     <span className="text-cyan-400 font-bold">{selectedWeapon.distance ? `${fmtMeters(selectedWeapon.distance).m} m` : '∞'}</span>
                   </div>
-                  <input
-                    type="range"
+                  <SliderInput unit="m" uuScale={100}
                     min="0"
                     max="3000"
                     step="10"
@@ -703,8 +700,7 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
                     <span className="text-slate-300">Projectile Speed<StatHelp k="weapon.projectileSpeed" /></span>
                     <span className="text-cyan-400 font-bold">{Math.round(selectedWeapon.projectileSpeed)} m/s</span>
                   </div>
-                  <input
-                    type="range"
+                  <SliderInput unit="m/s" uuScale={100} uuUnit="UU/s" typedMin={1}
                     min="100"
                     max="4000"
                     step="10"
@@ -725,8 +721,7 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
                     <span className="text-slate-300">Area of Effect (AOE) radius<StatHelp k="weapon.aoe" /></span>
                     <span className="text-cyan-400 font-bold">{Math.round(selectedWeapon.aoe * 10) / 10} m ({Math.round(selectedWeapon.aoe * 100).toLocaleString()} UU)</span>
                   </div>
-                  <input
-                    type="range"
+                  <SliderInput unit="m" uuScale={100}
                     min="0"
                     max="350"
                     step="1"
@@ -742,7 +737,7 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
                     <span className="text-slate-300">AoE Falloff (edge damage)<StatHelp k="weapon.aoeFalloff" /></span>
                     <span className="text-cyan-400 font-bold">{Math.round((1 - (selectedWeapon.aoeFalloff ?? 0)) * 100)}% at edge</span>
                   </div>
-                  <input type="range" min="0" max="1" step="0.05" value={selectedWeapon.aoeFalloff ?? 0}
+                  <SliderInput percent min="0" max="1" step="0.05" value={selectedWeapon.aoeFalloff ?? 0}
                     onChange={(e) => updateWeapon('aoeFalloff', Number(e.target.value))} className="w-full accent-cyan-400" />
                 </div>
 
@@ -768,8 +763,7 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
                     <span className="text-slate-300">Pushback Impulse (P)<StatHelp k="weapon.pushback" /></span>
                     <span className="text-cyan-400 font-bold">{selectedWeapon.pushback}</span>
                   </div>
-                  <input
-                    type="range"
+                  <SliderInput
                     min="0"
                     max="350"
                     step="10"
@@ -785,8 +779,7 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
                     <span className="text-slate-300">Ammo Capacity {selectedWeapon.damageType === 'Energy' ? '(seconds of fire)' : selectedWeapon.damageType === 'Chemical' ? '(bursts)' : '(shots)'}<StatHelp k="weapon.ammoCapacity" /></span>
                     <span className="text-cyan-400 font-bold">{selectedWeapon.ammoCapacity}{selectedWeapon.damageType === 'Energy' ? ' s' : ''}</span>
                   </div>
-                  <input
-                    type="range"
+                  <SliderInput typedMin={1}
                     min="2"
                     max="400"
                     step="2"
@@ -802,8 +795,7 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
                     <span className="text-slate-300">Recharge Time (sec)<StatHelp k="weapon.reloadTime" /></span>
                     <span className="text-cyan-400 font-bold">{selectedWeapon.reloadTime}s</span>
                   </div>
-                  <input
-                    type="range"
+                  <SliderInput unit="s" typedMin={0}
                     min="0.5"
                     max="10"
                     step="0.1"
@@ -819,8 +811,7 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
                     <span className="text-slate-300">Power Draw (kW){selectedWeapon.damageType !== 'Physical' ? ' — while firing' : ''}<StatHelp k="weapon.powerDraw" /></span>
                     <span className="text-cyan-400 font-bold">{selectedWeapon.powerDraw} kW</span>
                   </div>
-                  <input
-                    type="range"
+                  <SliderInput unit="kW" typedMin={0}
                     min="10"
                     max="400"
                     step="5"
@@ -836,8 +827,7 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
                     <span className="text-slate-300">Turn Speed [deg/s]<StatHelp k="weapon.turnSpeed" /></span>
                     <span className="text-cyan-400 font-bold">{selectedWeapon.turnSpeed ?? 120}°/s</span>
                   </div>
-                  <input
-                    type="range"
+                  <SliderInput unit="°/s" typedMin={0.1}
                     min="10"
                     max="360"
                     step="5"
@@ -861,7 +851,7 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
                           : 'off (uses Cone Radius)'}
                       </span>
                     </div>
-                    <input type="range" min="0" max="5" step="0.05" value={selectedWeapon.airConeRadius ?? 0}
+                    <SliderInput unit="m" uuScale={100} min="0" max="5" step="0.05" value={selectedWeapon.airConeRadius ?? 0}
                       onChange={(e) => updateWeapon('airConeRadius', Number(e.target.value))} className="w-full accent-cyan-400" />
                     <div className="text-[10px] text-slate-500 mt-1">
                       Against flying targets the mount can swivel up and over the deck. Surface and submerged targets still use the normal cone.
@@ -877,8 +867,7 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
                       {selectedWeapon.coneRadius.toFixed(2)} m · {Math.round(selectedWeapon.coneRadius * 100)} UU · ±{coneHalfAngleDeg(selectedWeapon).toFixed(1)}°
                     </span>
                   </div>
-                  <input
-                    type="range"
+                  <SliderInput unit="m" uuScale={100}
                     min="0"
                     max="5"
                     step="0.01"
@@ -899,10 +888,9 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
                     <span className="text-slate-300">Shooting Area (barrel radius)<StatHelp k="weapon.shootingArea" /></span>
                     <span className="text-cyan-400 font-bold">{(selectedWeapon.shootingArea ?? 2).toFixed(1)} m · {Math.round((selectedWeapon.shootingArea ?? 2) * 100)} UU</span>
                   </div>
-                  <input
-                    type="range"
+                  <SliderInput unit="m" uuScale={100} typedMax={1200}
                     min="0"
-                    max="50"
+                    max="1200"
                     step="0.5"
                     value={selectedWeapon.shootingArea ?? 2}
                     onChange={(e) => updateWeapon('shootingArea', Number(e.target.value))}
@@ -918,8 +906,7 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
                       <span className="text-slate-300">Spread (uniform)<StatHelp k="weapon.spreadDeg" /></span>
                       <span className="text-cyan-400 font-bold">±{(selectedWeapon.spreadDeg ?? 0).toFixed(1)}°</span>
                     </div>
-                    <input
-                      type="range"
+                    <SliderInput unit="°" typedMax={180}
                       min="0"
                       max="20"
                       step="0.1"
@@ -937,8 +924,7 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
                       <span className="text-slate-300">Lingering Cloud Duration (radius = AoE)<StatHelp k="weapon.duration" /></span>
                       <span className="text-cyan-400 font-bold">{selectedWeapon.duration}s</span>
                     </div>
-                    <input
-                      type="range"
+                    <SliderInput unit="s"
                       min="0"
                       max="20"
                       step="0.5"
@@ -1150,17 +1136,9 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
                 <div>
                   <div className="flex justify-between text-xs font-mono mb-2 items-center">
                     <span className="text-slate-300">Base Health (HP)<StatHelp k="creature.hp" /></span>
-                    <input
-                      type="number"
-                      min="5"
-                      max="10000"
-                      value={selectedCreature.hp}
-                      onChange={(e) => updateCreature('hp', Math.max(5, Number(e.target.value)))}
-                      className="w-20 bg-slate-900 border border-slate-700 focus:border-rose-500 rounded px-1.5 py-0.5 text-rose-400 font-bold text-right outline-none text-xs"
-                    />
+                    <span className="text-rose-400 font-bold">{selectedCreature.hp.toLocaleString()}</span>
                   </div>
-                  <input
-                    type="range"
+                  <SliderInput
                     min="5"
                     max="10000"
                     step="5"
@@ -1176,8 +1154,7 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
                     <span className="text-slate-300">Physical Armor Pool<StatHelp k="creature.physicalArmor" /></span>
                     <span className="text-cyan-400 font-bold">{selectedCreature.physicalArmor}</span>
                   </div>
-                  <input
-                    type="range"
+                  <SliderInput
                     min="0"
                     max="3500"
                     step="50"
@@ -1193,8 +1170,7 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
                     <span className="text-slate-300">Armor Class (Absorption / shot)<StatHelp k="creature.armorClass" /></span>
                     <span className="text-amber-400 font-bold">{selectedCreature.armorClass}</span>
                   </div>
-                  <input
-                    type="range"
+                  <SliderInput
                     min="0"
                     max="80"
                     step="1"
@@ -1210,8 +1186,7 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
                     <span className="text-slate-300">Energy Resistance (% reduction)<StatHelp k="creature.energyResistance" /></span>
                     <span className="text-purple-400 font-bold">{Math.round(selectedCreature.energyResistance * 100)}%</span>
                   </div>
-                  <input
-                    type="range"
+                  <SliderInput percent
                     min="0"
                     max="1.0"
                     step="0.01"
@@ -1229,24 +1204,15 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
                       <div className="text-[10px] text-slate-500">1 Knot = 8.25 m/s (825 UU/s)</div>
                     </div>
                     <div className="flex items-center gap-1.5">
-                      <input
-                        type="number"
-                        min="0.5"
-                        max="60"
-                        step="0.1"
-                        value={normalizeSpeedToKnots(selectedCreature.movementSpeed)}
-                        onChange={(e) => updateCreature('movementSpeed', Math.max(0.1, Number(e.target.value)))}
-                        className="w-20 px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-cyan-400 font-bold text-right outline-none focus:border-cyan-500"
-                      />
+                      <span className="text-cyan-400 font-bold">{normalizeSpeedToKnots(selectedCreature.movementSpeed)}</span>
                       <span className="text-cyan-400 font-bold">kts</span>
                     </div>
                   </div>
-                  <input
-                    type="range"
+                  <SliderInput unit="kts" uuScale={825} uuUnit="UU/s" typedMin={0.1} typedMax={100}
                     min="0.5"
                     max="50"
                     step="0.1"
-                    value={Math.min(50, normalizeSpeedToKnots(selectedCreature.movementSpeed))}
+                    value={normalizeSpeedToKnots(selectedCreature.movementSpeed)}
                     onChange={(e) => updateCreature('movementSpeed', Number(e.target.value))}
                     className="w-full accent-cyan-400"
                   />
@@ -1263,8 +1229,7 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
                     <span className="text-slate-300">Aggro Radius<StatHelp k="creature.aggroRadiusMeters" /></span>
                     <span className="text-rose-400 font-bold">{fmtMeters(selectedCreature.aggroRadiusMeters ?? 1000).m} m</span>
                   </div>
-                  <input
-                    type="range"
+                  <SliderInput unit="m" uuScale={100} typedMin={1}
                     min="300"
                     max="4000"
                     step="50"
@@ -1284,21 +1249,13 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
                   <div className="flex justify-between text-xs font-mono mb-2 items-center">
                     <span className="text-slate-300">Entity Quantity (1 = Solo, &gt;1 = Swarm)<StatHelp k="creature.quantity" /></span>
                     <div className="flex items-center gap-1">
-                      <input
-                        type="number"
-                        min="1"
-                        max="100"
-                        value={selectedCreature.quantity}
-                        onChange={(e) => updateCreature('quantity', Math.max(1, Math.min(100, Number(e.target.value))))}
-                        className="w-16 bg-slate-900 border border-slate-700 focus:border-cyan-400 rounded px-1.5 py-0.5 text-cyan-400 font-bold text-right outline-none text-xs"
-                      />
+                      <span className="text-cyan-400 font-bold">{selectedCreature.quantity}</span>
                       <span className="text-cyan-400 font-bold text-xs">x</span>
                     </div>
                   </div>
-                  <input
-                    type="range"
+                  <SliderInput integer typedMax={300}
                     min="1"
-                    max="100"
+                    max="300"
                     step="1"
                     value={selectedCreature.quantity}
                     onChange={(e) => updateCreature('quantity', Number(e.target.value))}
@@ -1312,13 +1269,13 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
                     <span className="text-slate-300">Waves ({selectedCreature.quantity} units each)<StatHelp k="creature.waveCount" /></span>
                     <span className="text-cyan-400 font-bold">{selectedCreature.waveCount ?? 1}</span>
                   </div>
-                  <input type="range" min="1" max="6" step="1" value={selectedCreature.waveCount ?? 1}
+                  <SliderInput integer min="1" max="6" step="1" value={selectedCreature.waveCount ?? 1}
                     onChange={(e) => updateCreature('waveCount', Number(e.target.value))} className="w-full accent-cyan-400" />
                   <div className="flex justify-between text-xs font-mono mb-2 mt-2">
                     <span className="text-slate-300">Next wave when the current one is down to<StatHelp k="creature.waveTriggerPct" /></span>
                     <span className="text-cyan-400 font-bold">{Math.round((selectedCreature.waveTriggerPct ?? 0.25) * 100)}% alive</span>
                   </div>
-                  <input type="range" min="0" max="0.75" step="0.05" value={selectedCreature.waveTriggerPct ?? 0.25}
+                  <SliderInput percent min="0" max="0.75" step="0.05" value={selectedCreature.waveTriggerPct ?? 0.25}
                     onChange={(e) => updateCreature('waveTriggerPct', Number(e.target.value))} className="w-full accent-cyan-400" />
                 </div>
 
@@ -1366,20 +1323,11 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
                       )}
                     </div>
                     <div className="flex items-center gap-1">
-                      <input
-                        type="number"
-                        min="20"
-                        max="300"
-                        disabled={selectedCreature.quantity <= 1}
-                        value={selectedCreature.crowdDispersion ?? 61.5}
-                        onChange={(e) => updateCreature('crowdDispersion', Math.max(20, Math.min(300, Number(e.target.value))))}
-                        className="w-16 bg-slate-900 border border-slate-700 focus:border-cyan-400 rounded px-1.5 py-0.5 text-cyan-400 font-bold text-right outline-none text-xs disabled:text-slate-600"
-                      />
+                      <span className="text-cyan-400 font-bold">{selectedCreature.crowdDispersion ?? 61.5}</span>
                       <span className="text-cyan-400 font-bold text-xs">m</span>
                     </div>
                   </div>
-                  <input
-                    type="range"
+                  <SliderInput unit="m" uuScale={100} typedMin={1}
                     min="20"
                     max="300"
                     step="0.5"
@@ -1422,8 +1370,7 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
                     <span className="text-slate-300">Underwater Submerge Duration (sec)<StatHelp k="creature.underwaterInterval" /></span>
                     <span className="text-blue-400 font-bold">{selectedCreature.underwaterInterval}s</span>
                   </div>
-                  <input
-                    type="range"
+                  <SliderInput unit="s" typedMin={0.1}
                     min="1"
                     max="15"
                     step="0.5"
@@ -1439,8 +1386,7 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
                     <span className="text-slate-300">Surface Attack Window (sec)<StatHelp k="creature.surfaceInterval" /></span>
                     <span className="text-blue-400 font-bold">{selectedCreature.surfaceInterval}s</span>
                   </div>
-                  <input
-                    type="range"
+                  <SliderInput unit="s" typedMin={0.1}
                     min="2"
                     max="20"
                     step="0.5"
@@ -1454,12 +1400,9 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
                 <div>
                   <div className="flex justify-between text-xs font-mono mb-2">
                     <span className="text-slate-300">Strike Damage / Ram Rate<StatHelp k="creature.strikeDamageRate" /></span>
-                    <input type="number" min="0" step="0.01" value={selectedCreature.strikeDamageRate}
-                      onChange={(e) => updateCreature('strikeDamageRate', Math.max(0, Number(e.target.value)))}
-                      className="w-20 bg-slate-900 border border-slate-700 focus:border-red-400 rounded px-1.5 py-0.5 text-red-400 font-bold text-right outline-none text-xs" />
+                    <span className="text-red-400 font-bold">{selectedCreature.strikeDamageRate}</span>
                   </div>
-                  <input
-                    type="range"
+                  <SliderInput
                     min="0"
                     max="300"
                     step="0.5"
@@ -1476,7 +1419,7 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
                     <span className="text-slate-300">Deck crew attack every<StatHelp k="creature.crewAttackInterval" /></span>
                     <span className="text-red-400 font-bold">{selectedCreature.crewAttackInterval === 0 ? 'off' : `${selectedCreature.crewAttackInterval ?? 1} s`}</span>
                   </div>
-                  <input type="range" min="0" max="300" step="1" value={selectedCreature.crewAttackInterval ?? 1}
+                  <SliderInput unit="s" min="0" max="300" step="1" value={selectedCreature.crewAttackInterval ?? 1}
                     onChange={(e) => updateCreature('crewAttackInterval', Number(e.target.value))} className="w-full accent-red-500" />
                 </div>
 
@@ -1619,8 +1562,7 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
                       {Math.round(selectedCreature.radius * 10) / 10} m · {Math.round(selectedCreature.radius * 2)} m wide · {Math.round(selectedCreature.radius * 100).toLocaleString()} UU
                     </span>
                   </div>
-                  <input
-                    type="range"
+                  <SliderInput unit="m" uuScale={100} typedMin={0.1}
                     min="5"
                     max="150"
                     step="0.5"
@@ -1639,8 +1581,7 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
                       {Math.round(((selectedCreature.movementSpeed || 0) * BASE_NAUTICAL_SPEED_MPS) / Math.max(1e-3, (selectedCreature.turningRate || 1) * Math.PI / 180))} m
                     </span>
                   </div>
-                  <input
-                    type="range"
+                  <SliderInput unit="°/s" typedMin={0.1}
                     min="10"
                     max="720"
                     step="1"
@@ -1688,8 +1629,7 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
                     <span className="text-slate-300">Ramming Impulse Mass (Tilt factor)<StatHelp k="creature.strikeRamMass" /></span>
                     <span className="text-amber-400 font-bold">{selectedCreature.strikeRamMass}</span>
                   </div>
-                  <input
-                    type="range"
+                  <SliderInput typedMin={0}
                     min="1"
                     max="45"
                     step="1"
@@ -1708,7 +1648,7 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
                         <span className="text-slate-300">Line-up (Charge Windup)<StatHelp k="creature.chargeWindup" /></span>
                         <span className="text-rose-400 font-bold">{(selectedCreature.chargeWindup ?? 0.8).toFixed(1)} s</span>
                       </div>
-                      <input type="range" min="0" max="3" step="0.1" value={selectedCreature.chargeWindup ?? 0.8}
+                      <SliderInput unit="s" min="0" max="3" step="0.1" value={selectedCreature.chargeWindup ?? 0.8}
                         onChange={(e) => updateCreature('chargeWindup', Number(e.target.value))} className="w-full accent-rose-500" />
                     </div>
                     <div>
@@ -1716,7 +1656,7 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
                         <span className="text-slate-300">Dash Speed<StatHelp k="creature.ramBurstSpeed" /></span>
                         <span className="text-rose-400 font-bold">{(selectedCreature.ramBurstSpeed ?? 1.6).toFixed(1)}× move speed = {((selectedCreature.ramBurstSpeed ?? 1.6) * (selectedCreature.movementSpeed || 0)).toFixed(1)} kts</span>
                       </div>
-                      <input type="range" min="1" max="3" step="0.1" value={selectedCreature.ramBurstSpeed ?? 1.6}
+                      <SliderInput unit="×" min="1" max="3" step="0.1" value={selectedCreature.ramBurstSpeed ?? 1.6}
                         onChange={(e) => updateCreature('ramBurstSpeed', Number(e.target.value))} className="w-full accent-rose-500" />
                     </div>
                     <div>
@@ -1724,7 +1664,7 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
                         <span className="text-slate-300">Dash Acceleration<StatHelp k="creature.ramBurstAccel" /></span>
                         <span className="text-rose-400 font-bold">{(selectedCreature.ramBurstAccel ?? 1.8).toFixed(1)}× = {(((selectedCreature.ramBurstAccel ?? 1.8) * (selectedCreature.acceleration || 0)) / 10).toFixed(1)} kt/s</span>
                       </div>
-                      <input type="range" min="1" max="6" step="0.5" value={selectedCreature.ramBurstAccel ?? 1.8}
+                      <SliderInput unit="×" min="1" max="6" step="0.5" value={selectedCreature.ramBurstAccel ?? 1.8}
                         onChange={(e) => updateCreature('ramBurstAccel', Number(e.target.value))} className="w-full accent-rose-500" />
                     </div>
                   </details>
@@ -1739,8 +1679,7 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
                         <span className="text-slate-300">Spikes per Volley<StatHelp k="creature.spikeCount" /></span>
                         <span className="text-sky-400 font-bold">{selectedCreature.spikeCount ?? 5}</span>
                       </div>
-                      <input
-                        type="range"
+                      <SliderInput integer typedMin={0}
                         min="1"
                         max="20"
                         step="1"
@@ -1756,8 +1695,7 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
                           {selectedCreature.spikeDamage ?? 30} (volley {(selectedCreature.spikeCount ?? 5) * (selectedCreature.spikeDamage ?? 30)})
                         </span>
                       </div>
-                      <input
-                        type="range"
+                      <SliderInput typedMin={0}
                         min="1"
                         max="200"
                         step="1"
@@ -1771,8 +1709,7 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
                         <span className="text-slate-300">Damage per Spike on the hull<StatHelp k="creature.spikeHullDamage" /></span>
                         <span className="text-sky-400 font-bold">{selectedCreature.spikeHullDamage ?? selectedCreature.spikeDamage ?? 30}</span>
                       </div>
-                      <input
-                        type="range"
+                      <SliderInput typedMin={0}
                         min="1"
                         max="200"
                         step="1"
@@ -1786,7 +1723,7 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
                         <span className="text-slate-300">Chance per Spike to hit crew<StatHelp k="creature.spikeCrewChance" /></span>
                         <span className="text-sky-400 font-bold">{Math.round((selectedCreature.spikeCrewChance ?? 0) * 100)}%</span>
                       </div>
-                      <input type="range" min="0" max="1" step="0.05" value={selectedCreature.spikeCrewChance ?? 0}
+                      <SliderInput percent min="0" max="1" step="0.05" value={selectedCreature.spikeCrewChance ?? 0}
                         onChange={(e) => updateCreature('spikeCrewChance', Number(e.target.value))} className="w-full accent-sky-500" />
                     </div>
                     <div>
@@ -1794,7 +1731,7 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
                         <span className="text-slate-300">Damage per Spike on crew<StatHelp k="creature.spikeCrewDamage" /></span>
                         <span className="text-sky-400 font-bold">{selectedCreature.spikeCrewDamage ?? 30}</span>
                       </div>
-                      <input type="range" min="1" max="200" step="1" value={selectedCreature.spikeCrewDamage ?? 30}
+                      <SliderInput typedMin={0} min="1" max="200" step="1" value={selectedCreature.spikeCrewDamage ?? 30}
                         onChange={(e) => updateCreature('spikeCrewDamage', Number(e.target.value))} className="w-full accent-sky-500" />
                     </div>
                   </details>
@@ -1813,7 +1750,7 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
                         <span className="text-slate-300">{label}<StatHelp k={`creature.${key}`} /></span>
                         <span className="text-rose-400 font-bold">{(selectedCreature[key] as number | undefined) ?? def}%</span>
                       </div>
-                      <input type="range" min="0" max="100" step="1" value={(selectedCreature[key] as number | undefined) ?? def}
+                      <SliderInput unit="%" typedMax={100} min="0" max="100" step="1" value={(selectedCreature[key] as number | undefined) ?? def}
                         onChange={(e) => updateCreature(key, Number(e.target.value))} className="w-full accent-rose-500" />
                     </div>
                   ))}
@@ -1827,7 +1764,7 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
                       <span className="text-slate-300">Interest Cooldown (aggression drops by 5 each time the Behemoth stays out of the aggro radius this long)<StatHelp k="creature.interestCooldown" /></span>
                       <span className="text-rose-400 font-bold">{selectedCreature.interestCooldown ?? 15} s</span>
                     </div>
-                    <input type="range" min="1" max="60" step="1" value={selectedCreature.interestCooldown ?? 15}
+                    <SliderInput unit="s" min="1" max="60" step="1" value={selectedCreature.interestCooldown ?? 15}
                       onChange={(e) => updateCreature('interestCooldown', Number(e.target.value))} className="w-full accent-rose-500" />
                   </div>
                   <div>
@@ -1835,7 +1772,7 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
                       <span className="text-slate-300">Retreat distance (despawns this far from the Behemoth)<StatHelp k="creature.retreatDistanceM" /></span>
                       <span className="text-rose-400 font-bold">{selectedCreature.retreatDistanceM ?? (selectedCreature.aggroRadiusMeters ?? 1000) * 2} m</span>
                     </div>
-                    <input type="range" min="200" max="6000" step="100" value={selectedCreature.retreatDistanceM ?? (selectedCreature.aggroRadiusMeters ?? 1000) * 2}
+                    <SliderInput unit="m" uuScale={100} typedMin={1} min="200" max="6000" step="100" value={selectedCreature.retreatDistanceM ?? (selectedCreature.aggroRadiusMeters ?? 1000) * 2}
                       onChange={(e) => updateCreature('retreatDistanceM', Number(e.target.value))} className="w-full accent-rose-500" />
                   </div>
                   <div className="grid grid-cols-2 gap-3">
@@ -1844,7 +1781,7 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
                         <span className="text-slate-300">Calm after (no hits)<StatHelp k="creature.calmDelay" /></span>
                         <span className="text-rose-400 font-bold">{((selectedCreature.calmDelay ?? 60) / 60).toFixed(1)} min</span>
                       </div>
-                      <input type="range" min="15" max="600" step="15" value={selectedCreature.calmDelay ?? 60}
+                      <SliderInput unit="s" typedMin={0} min="15" max="600" step="15" value={selectedCreature.calmDelay ?? 60}
                         onChange={(e) => updateCreature('calmDelay', Number(e.target.value))} className="w-full accent-rose-500" />
                     </div>
                     <div>
@@ -1852,7 +1789,7 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
                         <span className="text-slate-300">Calming rate<StatHelp k="creature.calmRatePerMin" /></span>
                         <span className="text-rose-400 font-bold">-{selectedCreature.calmRatePerMin ?? 10}%/min</span>
                       </div>
-                      <input type="range" min="0" max="60" step="1" value={selectedCreature.calmRatePerMin ?? 10}
+                      <SliderInput unit="%" min="0" max="60" step="1" value={selectedCreature.calmRatePerMin ?? 10}
                         onChange={(e) => updateCreature('calmRatePerMin', Number(e.target.value))} className="w-full accent-rose-500" />
                     </div>
                   </div>
@@ -1870,7 +1807,7 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
                       <span className="text-slate-300">Sidestep Chance<StatHelp k="creature.dodgeChance" /></span>
                       <span className="text-amber-400 font-bold">{Math.round((selectedCreature.dodgeChance ?? 0) * 100)}%</span>
                     </div>
-                    <input type="range" min="0" max="1" step="0.05" value={selectedCreature.dodgeChance ?? 0}
+                    <SliderInput percent min="0" max="1" step="0.05" value={selectedCreature.dodgeChance ?? 0}
                       onChange={(e) => updateCreature('dodgeChance', Number(e.target.value))} className="w-full accent-amber-500" />
                   </div>
                   <div>
@@ -1878,7 +1815,7 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
                       <span className="text-slate-300">Reaction Time<StatHelp k="creature.dodgeReactionTime" /></span>
                       <span className="text-amber-400 font-bold">{(selectedCreature.dodgeReactionTime ?? 0.3).toFixed(2)} s</span>
                     </div>
-                    <input type="range" min="0" max="1" step="0.02" value={selectedCreature.dodgeReactionTime ?? 0.3}
+                    <SliderInput unit="s" min="0" max="1" step="0.02" value={selectedCreature.dodgeReactionTime ?? 0.3}
                       onChange={(e) => updateCreature('dodgeReactionTime', Number(e.target.value))} className="w-full accent-amber-500" />
                   </div>
                   <div>
@@ -1886,7 +1823,7 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
                       <span className="text-slate-300">Sidestep Speed<StatHelp k="creature.dodgeSpeedMultiplier" /></span>
                       <span className="text-amber-400 font-bold">{(selectedCreature.dodgeSpeedMultiplier ?? 1).toFixed(1)}× move speed</span>
                     </div>
-                    <input type="range" min="0.5" max="3" step="0.1" value={selectedCreature.dodgeSpeedMultiplier ?? 1}
+                    <SliderInput unit="×" typedMin={0} min="0.5" max="3" step="0.1" value={selectedCreature.dodgeSpeedMultiplier ?? 1}
                       onChange={(e) => updateCreature('dodgeSpeedMultiplier', Number(e.target.value))} className="w-full accent-amber-500" />
                   </div>
                   {/* Dodge (fields spook*): a heavy hit sends the creature into a circling dash around the Behemoth */}
@@ -2074,30 +2011,21 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
                       Building Health (HP)
                     <StatHelp k="building.maxHealth" /></span>
                     <div className="flex items-center gap-1.5">
-                      <input
-                        type="number"
-                        min="10"
-                        max="2000"
-                        step="10"
-                        value={selectedBuilding.maxHealth}
-                        onChange={(e) => updateBuilding('maxHealth', Math.max(1, Number(e.target.value)))}
-                        className="w-20 bg-slate-900 border border-slate-700 focus:border-emerald-500 rounded px-1.5 py-0.5 text-emerald-400 font-bold text-right outline-none text-xs"
-                      />
+                      <span className="text-emerald-400 font-bold">{selectedBuilding.maxHealth}</span>
                       <span className="text-emerald-400 font-bold text-xs">HP</span>
                     </div>
                   </div>
-                  <input
-                    type="range"
+                  <SliderInput unit="HP" typedMin={1}
                     min="10"
                     max="1000"
                     step="10"
-                    value={Math.min(1000, selectedBuilding.maxHealth)}
+                    value={selectedBuilding.maxHealth}
                     onChange={(e) => updateBuilding('maxHealth', Number(e.target.value))}
                     className="w-full accent-emerald-500"
                   />
                   <div className="flex justify-between text-[10px] text-slate-500 font-mono mt-1">
                     <span>Default: 100 HP</span>
-                    <span>Range: 10 - 2,000 HP</span>
+                    <span>Slider: 10 - 1,000 HP</span>
                   </div>
                 </div>
 
@@ -2107,8 +2035,7 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
                     <span className="text-slate-300">Power Capacity Bonus (+kW)<StatHelp k="building.powerBonus" /></span>
                     <span className="text-yellow-400 font-bold">+{selectedBuilding.powerBonus} kW</span>
                   </div>
-                  <input
-                    type="range"
+                  <SliderInput unit="kW"
                     min="0"
                     max="600"
                     step="25"
@@ -2124,8 +2051,7 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
                     <span className="text-slate-300">Power Draw (-kW)<StatHelp k="building.powerDraw" /></span>
                     <span className="text-amber-400 font-bold">-{selectedBuilding.powerDraw} kW</span>
                   </div>
-                  <input
-                    type="range"
+                  <SliderInput unit="kW" typedMin={0}
                     min="0"
                     max="200"
                     step="10"
@@ -2141,8 +2067,7 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
                     <span className="text-slate-300">Required Crew to Operate<StatHelp k="building.requiredCrew" /></span>
                     <span className="text-cyan-400 font-bold">{selectedBuilding.requiredCrew ?? 1} crew</span>
                   </div>
-                  <input
-                    type="range"
+                  <SliderInput integer
                     min="0"
                     max="6"
                     step="1"
@@ -2158,8 +2083,7 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
                     <span className="text-slate-300">Max Station Crew Capacity<StatHelp k="building.maxCrew" /></span>
                     <span className="text-cyan-400 font-bold">{selectedBuilding.maxCrew ?? 6} crew</span>
                   </div>
-                  <input
-                    type="range"
+                  <SliderInput integer
                     min="1"
                     max="25"
                     step="1"
@@ -2299,8 +2223,7 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
               <span className="text-slate-300">Underwater Damage Reduction (all entities)<StatHelp k="combat.underwaterDamageReduction" /></span>
               <span className="text-sky-300 font-bold">{Math.round((combatConfig?.underwaterDamageReduction ?? 0.5) * 100)}%</span>
             </div>
-            <input
-              type="range"
+            <SliderInput percent
               min="0"
               max="1"
               step="0.05"
@@ -2317,19 +2240,9 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
           <div className="border-t border-slate-800 pt-4">
             <div className="flex justify-between items-center text-xs font-mono mb-2">
               <span className="text-slate-300">Behemoth Hull Integrity<StatHelp k="combat.hullHp" /></span>
-              <input
-                type="number"
-                min="100"
-                max="100000"
-                step="100"
-                value={combatConfig?.hullHp ?? 10000}
-                disabled={!setCombatConfig}
-                onChange={(e) => setCombatConfig && setCombatConfig((prev) => ({ ...prev, hullHp: Math.max(100, Number(e.target.value) || 10000) }))}
-                className="w-24 bg-slate-900 border border-slate-700 px-2 py-0.5 text-right text-rose-300 font-bold"
-              />
+              <span className="text-rose-300 font-bold">{(combatConfig?.hullHp ?? 10000).toLocaleString()}</span>
             </div>
-            <input
-              type="range"
+            <SliderInput unit="HP" typedMin={100}
               min="1000"
               max="30000"
               step="500"
@@ -2348,8 +2261,7 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
               <span className="text-slate-300">Overdrive Power Draw (at 15 kts)<StatHelp k="combat.overdrivePowerDraw" /></span>
               <span className="text-violet-300 font-bold">{combatConfig?.overdrivePowerDraw ?? 1000} kW</span>
             </div>
-            <input
-              type="range"
+            <SliderInput unit="kW"
               min="0"
               max="2000"
               step="25"
@@ -2403,7 +2315,7 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
           {/* Dec 2026: the on-deck share settings are no longer used (crew wander when calm; run / hide / fight in combat). */}
           <div className="text-[11px] text-slate-500 font-mono">
             Crew behaviour: calm → everyone wanders the deck; combat (a creature hunting the ship) → housed crew shelter in their housing
-            (25% of their building's damage), unhoused crew run around the deck, crew engaged in Crew Management spend a Personal Defence Kit charge and fight.
+            (safe while it stands), unhoused crew run around the deck, crew engaged in Crew Management spend a Personal Defence Kit charge and fight.
           </div>
 
           {/* Section 2: Creature Deck Attack & Lethality */}
@@ -2422,8 +2334,7 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
                   <StatHelp k="crew.instaKillChance" /></span>
                   <span className="text-rose-400 font-bold">{(crewConfig.instaKillChance * 100).toFixed(0)}%</span>
                 </div>
-                <input
-                  type="range"
+                <SliderInput percent
                   min="0"
                   max="1"
                   step="0.05"
@@ -2442,8 +2353,7 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
                   <span className="text-rose-200 font-semibold">Damage Frequency<StatHelp k="crew.damageFrequency" /></span>
                   <span className="text-rose-400 font-bold">{crewConfig.damageFrequency.toFixed(1)} attacks/s</span>
                 </div>
-                <input
-                  type="range"
+                <SliderInput unit="/s" typedMin={0.01}
                   min="0.2"
                   max="4.0"
                   step="0.1"
@@ -2462,8 +2372,7 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
                   <span className="text-rose-200 font-semibold">Damage Amount (per strike)<StatHelp k="crew.damageAmount" /></span>
                   <span className="text-rose-400 font-bold">{crewConfig.damageAmount} DMG</span>
                 </div>
-                <input
-                  type="range"
+                <SliderInput typedMin={0}
                   min="5"
                   max="100"
                   step="5"
@@ -2491,8 +2400,7 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
                   <span className="text-amber-200 font-semibold">PDW Damage (per shot)<StatHelp k="crew.pdwDamage" /></span>
                   <span className="text-amber-400 font-bold">{crewConfig.pdwDamage} DMG</span>
                 </div>
-                <input
-                  type="range"
+                <SliderInput typedMin={0}
                   min="1"
                   max="15"
                   step="1"
@@ -2511,8 +2419,7 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
                   <span className="text-amber-200 font-semibold">PDW Range<StatHelp k="crew.pdwRange" /></span>
                   <span className="text-amber-400 font-bold">{Math.round(crewConfig.pdwRange)} m</span>
                 </div>
-                <input
-                  type="range"
+                <SliderInput unit="m" uuScale={100} typedMin={1}
                   min="60"
                   max="310"
                   step="5"
@@ -2531,8 +2438,7 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
                   <span className="text-amber-200 font-semibold">PDW Fire Rate<StatHelp k="crew.pdwFireRate" /></span>
                   <span className="text-amber-400 font-bold">{crewConfig.pdwFireRate.toFixed(1)} shots/s</span>
                 </div>
-                <input
-                  type="range"
+                <SliderInput unit="/s" typedMin={0.01}
                   min="0.5"
                   max="5.0"
                   step="0.25"
@@ -2568,6 +2474,48 @@ export const BalancingPanel: React.FC<BalancingPanelProps> = ({
               />
             </div>
           )}
+
+          {/* 3c. Specializations and weapon crew (Dec 30 2026) */}
+          <div className="bg-slate-900/40 border border-slate-800/80 rounded-xl p-4 flex flex-col gap-4">
+            <div className="flex items-center gap-2 text-sm font-mono font-bold text-cyan-300">
+              <span>3c. WEAPON CREW & SPECIALIZATIONS</span>
+            </div>
+            <div className="text-[11px] text-slate-500 font-mono">
+              Every weapon needs one crew member to fire (assign them in Crew Management → Workplace). New weapons take a free crew member automatically, Defence specialists first.
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+              <div className="p-3 bg-cyan-950/20 border border-cyan-800/40 rounded-lg">
+                <div className="flex justify-between text-xs font-mono mb-2">
+                  <span className="text-cyan-200 font-semibold">Specialization Chance<StatHelp k="crew.specializationChance" /></span>
+                  <span className="text-cyan-400 font-bold">{Math.round((crewConfig.specializationChance ?? CREW_SPECIALIZATION_CHANCE) * 1000) / 10}%</span>
+                </div>
+                <SliderInput unit="%" typedMin={0} typedMax={100}
+                  min="0" max="100" step="1"
+                  value={Math.round((crewConfig.specializationChance ?? CREW_SPECIALIZATION_CHANCE) * 1000) / 10}
+                  onChange={(e) => updateCrewConfig('specializationChance', Number(e.target.value) / 100)}
+                  className="w-full accent-cyan-400 cursor-pointer"
+                />
+                <div className="text-[10px] text-slate-500 font-mono mt-1">
+                  Split evenly over four specializations: {Math.round((crewConfig.specializationChance ?? CREW_SPECIALIZATION_CHANCE) * 2500) / 100}% Defence, about {expectedDefenceCrew(50, crewConfig.specializationChance)} on a 50-crew ship (the Average TTK run).
+                </div>
+              </div>
+              <div className="p-3 bg-cyan-950/20 border border-cyan-800/40 rounded-lg">
+                <div className="flex justify-between text-xs font-mono mb-2">
+                  <span className="text-cyan-200 font-semibold">Defence Damage Bonus<StatHelp k="crew.defenceDamageBonus" /></span>
+                  <span className="text-cyan-400 font-bold">+{Math.round((crewConfig.defenceDamageBonus ?? DEFENCE_DAMAGE_BONUS) * 1000) / 10}%</span>
+                </div>
+                <SliderInput unit="%" typedMin={0}
+                  min="0" max="100" step="5"
+                  value={Math.round((crewConfig.defenceDamageBonus ?? DEFENCE_DAMAGE_BONUS) * 1000) / 10}
+                  onChange={(e) => updateCrewConfig('defenceDamageBonus', Number(e.target.value) / 100)}
+                  className="w-full accent-cyan-400 cursor-pointer"
+                />
+                <div className="text-[10px] text-slate-500 font-mono mt-1">
+                  On the weapon a Defence specialist crews and on their PDW, before armor.
+                </div>
+              </div>
+            </div>
+          </div>
 
           {/* 4. Dangerous events (storm) */}
           <div className="bg-slate-900/40 border border-slate-800/80 rounded-xl p-4 flex flex-col gap-3">

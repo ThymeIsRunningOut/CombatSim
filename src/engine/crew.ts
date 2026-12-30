@@ -16,7 +16,7 @@ import { random } from './rng';
 import { deckLocalToWorld, worldToDeckLocal, weaponSlotLocalPose } from './navigation';
 import { metersToPx } from './measurements';
 import { initialAssignment, rollCrewTraits, crewMaxHp } from './crewRoster';
-import { crewStatMods, CrewSpecies } from '../data/crewTraits';
+import { crewStatMods, defenceDamageMul, CrewSpecies } from '../data/crewTraits';
 
 export type BuildingSlotPos = BuildingFootprintPos;
 
@@ -41,7 +41,8 @@ export function syncCrewAgents(
   crewHp: number,
   vesselCenter: { x: number; y: number; width: number; height: number },
   buildingSlots: BuildingSlot[],
-  speciesMix?: Partial<Record<CrewSpecies, number>>
+  speciesMix?: Partial<Record<CrewSpecies, number>>,
+  specializationChance?: number
 ): CrewMemberAgent[] {
   const vW = vesselCenter.width;
   const vH = vesselCenter.height;
@@ -87,7 +88,7 @@ export function syncCrewAgents(
     };
     // Identity (deterministic from the id, never uses the engine RNG) and initial staffing: each building gets
     // its required crew, as the slot counts used to start (everyone else unassigned)
-    rollCrewTraits(agent, speciesMix);
+    rollCrewTraits(agent, speciesMix, specializationChance);
     agent.maxHp = crewMaxHp(agent, crewHp);
     agent.hp = agent.maxHp;
     initialAssignment(agent, agents, buildingSlots);
@@ -349,6 +350,7 @@ export function tickCrewSimulation(
     }
 
     const mods = crewStatMods(agent.species, agent.specialization);
+    const pdwDamage = config.pdwDamage * mods.pdwDamage * defenceDamageMul(agent.specialization, config.defenceDamageBonus); // before armor
     const ownHousing = agent.assignedHousingSlotId
       ? behemoth.buildingSlots.find((b) => b.id === agent.assignedHousingSlotId && b.building && b.health > 0)
       : undefined;
@@ -459,12 +461,12 @@ export function tickCrewSimulation(
               if (closestThreat.isSwarm && closestThreat.swarmEntities?.length && applySwarmHit) {
                 // Swarms: the shot hits the bat it aims at, through the engine's per-bat path (underwater, AC and the
                 // minimum 1 are applied there; the bat dies at 0 HP, so later waves trigger)
-                applySwarmHit(closestThreat, config.pdwDamage * mods.pdwDamage, aimX, aimY);
+                applySwarmHit(closestThreat, pdwDamage, aimX, aimY);
               } else {
                 const underwater = closestThreat.underwater ? 1 - Math.max(0, Math.min(1, underwaterDamageReduction)) : 1;
                 const dmgResult = calculateDamageAgainstCreature(
                   'Physical',
-                  config.pdwDamage * mods.pdwDamage * underwater,
+                  pdwDamage * underwater,
                   closestThreat.physicalArmor,
                   closestThreat.armorClass,
                   closestThreat.energyResistance

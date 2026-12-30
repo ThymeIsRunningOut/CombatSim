@@ -109,6 +109,8 @@ export const STAT_HELP: Record<string, string> = {
   'crew.hurtHiddenChance': 'Unused since Dec 2026: sheltering crew are hurt only when their housing is hit (25% of that damage).',
   'crew.damageFrequency': 'Default deck crew attacks per second for creatures without their own "Deck crew attack every" value.',
   'crew.damageAmount': 'Damage of one deck strike on a crewmember (crew have 100 HP).',
+  'crew.specializationChance': 'Chance that a crew member has a specialization, split evenly between Defence, Engineering, Research and Service. Only Defence has an effect in the sim. At 15%, a 50-crew ship has about 2 Defence crew.',
+  'crew.defenceDamageBonus': 'Extra damage of a weapon crewed by a Defence specialist, and of their PDW. Added to each hit before armor, so it counts for more against Armor Class: a 5-damage Gatling round does 1 armor damage into AC 4, and 2.25 with the bonus.',
   'crew.pdwDamage': 'Damage of one crew rifle (PDW) shot. Only armed crew shoot: engaged crew who spent a Personal Defence Kit charge. Counts as a Physical hit (Armor Class applies, minimum 1).',
   'crew.pdwRange': 'How far crew PDWs reach (m).',
   'crew.dangerousEventOverridesCombat': 'Storm vs combat. On: during a storm every crew member with housing shelters there, even armed crew in combat. Off: armed crew keep fighting; unarmed crew with housing shelter. Crew without housing run around the deck either way.',

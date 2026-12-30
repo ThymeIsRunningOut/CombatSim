@@ -76,7 +76,7 @@ The **Behemoth Combat Simulator** prototypes and balances naval combat between t
 
 Design goals the numbers are tuned to:
 - **Rock-paper-scissors weapons**: against each creature one weapon is efficient, one semi-efficient and one inefficient.
-- **Long fights**: efficient deck 3–4.5 min, semi-efficient 5.5–7.5 min, inefficient 8–12 min (12 min hard limit).
+- **Long fights**: efficient deck 1.5–2.25 min, semi-efficient 2.75–3.75 min, inefficient 4–6 min (6 min hard limit).
 - **Three pressure points**: hull (sinking and capsizing), deck buildings, and crew.
 - **Demo roster**: Dreadlot, Aetherfin, Veilfangs. The Thunder Leviarch is in the full 4-creature roster. Enemy fleets exist but are paused.
 
@@ -168,13 +168,15 @@ ${weaponTable(weapons)}
 
 ## 8. Crew & buildings
 - **Crew**: 50 crewmembers, 100 HP each, on the flight deck. No stance buttons: when no creature is hunting the ship, crew wander the deck. In combat, crew you **engage** (each spends one Personal Defence Kit charge from their workplace or housing, good for one fight) shoot rifles at creatures near the deck; other crew with housing hide there (they take no damage while it stands, and come out onto the deck if it collapses); crew without housing run around the deck, away from creatures.
+- **Weapon crew**: every weapon has one crew slot, which counts as that person's workplace, and **doesn't fire without someone assigned**. New weapons take a free crew member automatically, Defence first. The weapon keeps firing while its gunner shelters at home; if the gunner dies it stops until you assign someone, and if they pick up a PDW it stops until combat ends.
+- **Specializations**: 15% of crew have one, split evenly over four. Only **Defence** matters in combat: +25% damage on the weapon they crew and on their PDW, before armor.
 - **Storm** (main menu **Start Storm**): every crew member with housing shelters there, even armed crew in combat; they come back out when the storm ends.
 - **Creature attacks on crew**: squads and strikes on crew, plus deck attacks every few seconds per creature (set per creature: "Deck crew attack every").
 - **Buildings**: 8 slots on the flight deck — housing, jobs (workshops, factories, plants, labs), services (mess, medical, training, social) and energy (generators, reactors). 500 HP each; destroyed buildings stop working.
 
 ## 9. TTK matrix & measuring
 - **Formula** (default): a quick one-turret estimate. Colours compare each weapon with the fastest one for that creature. Good for a first look; it can't follow behaviors like ramming or dodging well.
-- **Measured** (the reference): runs the real simulation — the ALL-<weapon> deck on the weapon grid (9 Gatlings, or 4 Photons / 4 Grenade Launchers: one or two per side bay), 8 seeds, up to 15 minutes, with the ship sailing a slow circle (5 kts, turning 1°/s) to stand in for the player's navigation. Fixed bands: **Efficient ≤ 300 s**, **Inefficient > 465 s**. **Keep deck alive** measures pure kill time (creatures can't burn out mounts).
+- **Measured** (the reference): runs the real simulation — the ALL-<weapon> deck on the weapon grid (9 Gatlings, or 4 Photons / 4 Grenade Launchers: one or two per side bay), 8 seeds, up to 7.5 minutes, with the ship sailing a slow circle (5 kts, turning 1°/s) to stand in for the player's navigation. Fixed bands: **Efficient ≤ 150 s**, **Inefficient > 233 s**. A switch picks the weapon crew: **No specialization** (the baseline the bands are balanced on), **Average** (2 Defence crew on random weapons) and **All specialized** (Defence on every weapon); the last two show the % change and any band change. **Keep deck alive** measures pure kill time (creatures can't burn out mounts).
 - **Headless runs** (beside Tuning): batches of real fights per creature and deck, with hull / building / crew damage.
 
 ## 10. Behavior tree nodes

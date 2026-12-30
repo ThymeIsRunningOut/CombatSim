@@ -7,13 +7,14 @@
 import React, { useEffect, useState } from 'react';
 import {
   Swords, Shield, Wrench, FlaskConical, HeartHandshake, Search, Plus, UserX, Wand2, X, ArrowUpDown, Heart, Users,
-  CornerUpRight, LayoutGrid, Dna, Smile, Meh, Frown, Utensils, Home, Briefcase,
+  CornerUpRight, Crosshair, LayoutGrid, Dna, Smile, Meh, Frown, Utensils, Home, Briefcase,
 } from 'lucide-react';
 import { SimulationEngine } from '../engine/simulation';
-import { BuildingSlot, CrewMemberAgent } from '../types/combat';
-import { slotRole, slotCapacity } from '../engine/crewRoster';
+import { BuildingSlot, CrewMemberAgent, WeaponSlot } from '../types/combat';
+import { slotRole, slotCapacity, gunnerOf } from '../engine/crewRoster';
 import {
   CREW_SPECIES, CREW_SPECIALIZATIONS, CrewSpecies, CrewSpecialization, speciesDef, specializationDef, DEFAULT_SPECIES_MIX, hashString,
+  CREW_SPECIALIZATION_CHANCE, DEFENCE_DAMAGE_BONUS,
 } from '../data/crewTraits';
 import { UTILITY_DEFS } from '../data/utilities';
 import { GameTitleBar, GameButton, GameSectionHeader, GameStatBar } from './ui/Game';
@@ -29,6 +30,14 @@ import bldJob2Url from '../assets/ui/buildings/bld-job2.webp';
 import bldJob3Url from '../assets/ui/buildings/bld-job3.webp';
 import bldJob4Url from '../assets/ui/buildings/bld-job4.webp';
 import bldJob5Url from '../assets/ui/buildings/bld-job5.webp';
+
+import weaponGatlingUrl from '../assets/ui/weapons/weapon-gatling.webp';
+import weaponPhotonUrl from '../assets/ui/weapons/weapon-photon.webp';
+import weaponGrenadeUrl from '../assets/ui/weapons/weapon-grenade.webp';
+
+const WEAPON_ART: Record<string, string> = { gatling_gun: weaponGatlingUrl, photon_gun: weaponPhotonUrl, grenade_launcher: weaponGrenadeUrl };
+const MOUNT_ROW: Record<string, { prefix: string; name: string }> = { port: { prefix: 'P', name: 'Port' }, starboard: { prefix: 'S', name: 'Starboard' }, aft: { prefix: 'A', name: 'Stern' } };
+const mountLabel = (s: WeaponSlot) => `${MOUNT_ROW[s.row]?.prefix ?? s.row}-${s.slotIndex + 1}`;
 
 /** Portrait art per species (Nasobi / Auri: badge until art arrives). */
 const SPECIES_PORTRAIT: Partial<Record<CrewSpecies, string>> = {
@@ -181,6 +190,10 @@ export const CrewManagementModal: React.FC<{
   const agents = engine.crewAgents;
   const slots = engine.behemoth.buildingSlots.filter((s) => s.building);
   const slotById = (id: string | null) => (id ? slots.find((s) => s.id === id) : undefined);
+  const weaponSlots = engine.behemoth.slots.filter((s) => s.weapon);
+  const weaponById = (id: string | null) => (id ? weaponSlots.find((s) => s.id === id) : undefined);
+  const unmannedCount = weaponSlots.filter((s) => s.crewState === 'unmanned').length;
+  const defencePct = Math.round((engine.behemoth.crewConfig?.defenceDamageBonus ?? DEFENCE_DAMAGE_BONUS) * 100);
   const selected = agents.find((a) => a.id === selectedId) ?? null;
   const role = roleOfBoard(board);
   const roleSlotOf = (a: CrewMemberAgent, r: 'housing' | 'job') => (r === 'housing' ? a.assignedHousingSlotId : a.assignedJobSlotId);
@@ -223,8 +236,10 @@ export const CrewManagementModal: React.FC<{
   const engageBlocked = engine.engageBlockedReason(); // storm + "Dangerous event overrides combat" on
   const engage = (ids: string[]) => {
     if (!ids.length || engageBlocked) return;
+    const silenced = engine.weaponsSilencedBy(ids);
     const r = engine.engageCrew(ids);
     const parts = [`${r.engaged} armed and engaged`];
+    if (silenced) parts.push(`${silenced} weapon${silenced === 1 ? '' : 's'} left without a gunner`);
     if (r.noKit) parts.push(`${r.noKit} without a kit`);
     if (r.already) parts.push(`${r.already} already armed`);
     setNotice(parts.join(' · '));
@@ -234,6 +249,7 @@ export const CrewManagementModal: React.FC<{
 
   const moveCrew = (agentId: string, slotId: string | null) => {
     if (!role) return;
+    if (slotId && weaponById(slotId)) { engine.assignGunnerTo(agentId, slotId); refresh(); return; }
     const ok = engine.assignCrewMemberTo(agentId, role, slotId);
     if (!ok) setNotice('That building is full.');
     refresh();
@@ -258,6 +274,7 @@ export const CrewManagementModal: React.FC<{
     if (!a) return false;
     if (slotId === null) return !!roleSlotOf(a, role);
     if (roleSlotOf(a, role) === slotId) return false;
+    if (role === 'job' && weaponById(slotId)) return true; // swaps out the current gunner
     const s = slotById(slotId);
     return !!s && agents.filter((x) => roleSlotOf(x, role) === slotId).length < slotCapacity(s);
   };
@@ -382,6 +399,39 @@ export const CrewManagementModal: React.FC<{
     );
   };
 
+  /** One crew slot per weapon: a workplace. An empty weapon doesn't fire. */
+  const renderWeaponCard = (s: WeaponSlot) => {
+    const g = gunnerOf(agents, s.id);
+    const canMoveHere = !!selected && selected.assignedJobSlotId !== s.id;
+    const destroyed = s.health <= 0;
+    const state = destroyed ? { text: 'Destroyed', cls: 'text-rose-400' }
+      : !g ? { text: "Unmanned · doesn't fire", cls: 'text-rose-300' }
+      : g.engaged ? { text: "Gunner fighting · doesn't fire", cls: 'text-amber-300' }
+      : g.specialization === 'defence' ? { text: `Defence · +${defencePct}% damage`, cls: 'text-emerald-300' }
+      : { text: 'Crewed', cls: 'text-slate-400' };
+    return (
+      <div
+        id={`crewcard-${s.id}`}
+        className={`g-panel-flat flex items-center gap-2 p-2 ${destroyed ? 'opacity-60' : ''} ${!g && !destroyed ? 'border-rose-500/70' : ''} ${dropRing(s.id)} ${flashSlot === s.id ? 'shadow-[0_0_0_2px_#27C3D4]' : ''}`}
+        {...dropProps(s.id)}
+      >
+        <div className="w-12 h-11 flex-shrink-0 bg-slate-950/70 border border-slate-800 flex items-center justify-center overflow-hidden">
+          {WEAPON_ART[s.weapon!.id]
+            ? <img src={WEAPON_ART[s.weapon!.id]} alt="" className="max-w-full max-h-full object-contain" draggable={false} />
+            : <Crosshair className="w-5 h-5" style={{ color: s.weapon!.color }} />}
+        </div>
+        <div className="min-w-0 flex-1">
+          <div className="text-xs text-white truncate"><span className="font-mono text-slate-400">{mountLabel(s)}</span> {s.weapon!.name}</div>
+          <div className={`text-[11px] leading-tight ${state.cls}`}>{state.text}</div>
+        </div>
+        {g ? <CrewPortrait {...portraitProps(g)} /> : <EmptySlot size={36} active={canMoveHere} onClick={() => selected && moveCrew(selected.id, s.id)} />}
+        {g && canMoveHere && (
+          <button type="button" onClick={() => selected && moveCrew(selected.id, s.id)} className="g-close w-6 h-6 flex-shrink-0" title={`Put ${selected!.name} on this weapon (${g.name} becomes unemployed)`}><ArrowUpDown className="w-3.5 h-3.5" /></button>
+        )}
+      </div>
+    );
+  };
+
   const renderUnassignedCard = () => {
     const r = role!;
     const list = sortCrew(unassigned);
@@ -417,6 +467,7 @@ export const CrewManagementModal: React.FC<{
     const mor = moraleInfo(a.morale ?? 50);
     const housing = slotById(a.assignedHousingSlotId);
     const work = slotById(a.assignedJobSlotId);
+    const gun = weaponById(a.assignedJobSlotId);
     const kit = engine.findKitFor(a);
     const kitItem = kit ? kit.slot.utilities[kit.index] : null;
     const hpRatio = a.maxHp > 0 ? a.hp / a.maxHp : 0;
@@ -458,6 +509,7 @@ export const CrewManagementModal: React.FC<{
                 <span className="flex items-center gap-1" style={{ color: spec.color }}>{React.createElement(SPEC_ICON[a.specialization], { className: 'w-3 h-3' })}{spec.name}</span>
               ) : <span className="text-slate-500">None</span>}
             </div>
+            {a.specialization === 'defence' && <div className="text-[11px] text-emerald-300">+{defencePct}% damage on their weapon and PDW</div>}
             <button
               type="button"
               onClick={() => { engine.unassignCrewMember(a.id); refresh(); }}
@@ -479,7 +531,19 @@ export const CrewManagementModal: React.FC<{
 
         <div className="flex gap-2">
           {box('Housing', housing, 'Sleeps on the deck', `Roommates: ${roommates}`, 'housing', Home)}
-          {box('Workplace', work, 'Unemployed', `Coworkers: ${coworkers}`, 'workplace', Briefcase)}
+          {gun ? (
+            <div className="flex-1 min-w-0 flex flex-col gap-1">
+              <GameSectionHeader label="Workplace" rule={false} />
+              <div className="g-card p-1.5 flex items-center gap-1.5 min-h-[52px] border border-slate-800">
+                <Crosshair className="w-5 h-5 flex-shrink-0" style={{ color: gun.weapon!.color }} />
+                <div className="min-w-0 flex-1">
+                  <div className="text-[11px] text-white leading-tight truncate">{gun.weapon!.name}</div>
+                  <div className="text-[10px] text-slate-400">{MOUNT_ROW[gun.row]?.name ?? gun.row} mount {mountLabel(gun)}</div>
+                </div>
+                <button type="button" onClick={() => jumpTo('workplace', gun.id)} className="g-close w-6 h-6 flex-shrink-0" title="Show on the board"><CornerUpRight className="w-3.5 h-3.5" /></button>
+              </div>
+            </div>
+          ) : box('Workplace', work, 'Unemployed', `Coworkers: ${coworkers}`, 'workplace', Briefcase)}
         </div>
 
         <div className="flex gap-2">
@@ -516,6 +580,7 @@ export const CrewManagementModal: React.FC<{
             <span className="text-slate-500">No Personal Defence Kit in their workplace or housing.</span>
           )}
         </div>
+        {gun && !a.engaged && kit && <div className="text-[11px] text-amber-300">{gun.weapon!.name} {mountLabel(gun)} stops firing while they fight.</div>}
         {a.engaged ? (
           <GameButton size="md" accent="muted" onClick={() => standDown([a.id])}><Swords className="w-4 h-4" /> Stand down</GameButton>
         ) : (
@@ -566,11 +631,14 @@ export const CrewManagementModal: React.FC<{
                 <GameSectionHeader label="Crew" right={`${agents.length}/${engine.behemoth.maxCrew}`} />
                 <div className="flex justify-between text-slate-400"><span>Armed &amp; engaged</span><span className="text-rose-300 font-mono">{engagedCount}</span></div>
                 <div className="flex justify-between text-slate-400"><span>Injured</span><span className="text-amber-300 font-mono">{injuredCount}</span></div>
+                <div className="flex justify-between text-slate-400"><span>Unmanned weapons</span><span className={`font-mono ${unmannedCount ? 'text-rose-300' : 'text-slate-200'}`}>{unmannedCount}</span></div>
+                <div className="flex justify-between text-slate-400"><span>Defence specialists</span><span className="text-slate-200 font-mono">{agents.filter((a) => a.specialization === 'defence').length}</span></div>
                 <div className="flex justify-between text-slate-400"><span>Unhoused</span><span className="text-slate-200 font-mono">{agents.filter((a) => !a.assignedHousingSlotId).length}</span></div>
                 <div className="flex justify-between text-slate-400"><span>Ship</span><span className={engine.behemoth.inCombat ? 'text-rose-300 uppercase' : 'text-cyan-300 uppercase'}>{engine.behemoth.inCombat ? 'In combat' : 'Calm'}</span></div>
                 <div className="text-slate-500 leading-snug">
                   Click a crew member to inspect them; drag portraits between buildings. In combat, housed crew shelter in their housing (safe until it collapses),
                   unhoused crew run around the deck, and crew you engage spend a Personal Defence Kit charge to fight.
+                  Every weapon needs one crew member (Workplace board) to fire; it keeps firing while they shelter at home.
                 </div>
               </div>
             )}
@@ -637,7 +705,7 @@ export const CrewManagementModal: React.FC<{
                         <GameButton size="xs" accent="muted" onClick={() => { setMixDraft(DEFAULT_SPECIES_MIX); onSetSpeciesMix(DEFAULT_SPECIES_MIX); refresh(); }}>All human</GameButton>
                         <GameButton size="xs" accent="muted" onClick={() => { const even = Object.fromEntries(CREW_SPECIES.map((s) => [s.id, 1])); setMixDraft(even); onSetSpeciesMix(even); refresh(); }}>Even</GameButton>
                       </div>
-                      <div className="text-[10px] text-slate-500 leading-snug">Saved with the presets. Specializations roll at 10% per crew member.</div>
+                      <div className="text-[10px] text-slate-500 leading-snug">Saved with the presets. Specializations roll at {Math.round((engine.behemoth.crewConfig?.specializationChance ?? CREW_SPECIALIZATION_CHANCE) * 100)}% per crew member.</div>
                     </div>
                   )}
                 </div>
@@ -663,9 +731,10 @@ export const CrewManagementModal: React.FC<{
               <GameButton size="xs" accent="crimson" solid onClick={() => engage(group.map((a) => a.id))} disabled={group.length === 0 || !!engageBlocked} title={engageBlocked ?? 'Each crew member spends one kit charge from their workplace (or housing)'}>
                 <Swords className="w-3 h-3" /> Engage in combat
               </GameButton>
+              {(() => { const n = engine.weaponsSilencedBy(group.map((a) => a.id)); return n > 0 ? <span className="text-amber-300">{n} weapon{n === 1 ? '' : 's'} would stop firing</span> : null; })()}
               <GameButton size="xs" accent="muted" onClick={() => standDown(group.map((a) => a.id))} disabled={group.length === 0}>Stand down</GameButton>
               {role && (
-                <GameButton size="xs" onClick={() => { engine.autoAssignCrew(role); refresh(); }} className="ml-auto" title={`Fill every ${role === 'housing' ? 'housing unit' : 'workplace'} with unassigned crew`}>
+                <GameButton size="xs" onClick={() => { engine.autoAssignCrew(role); refresh(); }} className="ml-auto" title={role === 'housing' ? 'Fill every housing unit with unassigned crew' : 'Crew every empty weapon (Defence first), then fill the workplaces with unassigned crew'}>
                   <Wand2 className="w-3 h-3" /> Auto assign
                 </GameButton>
               )}
@@ -673,6 +742,16 @@ export const CrewManagementModal: React.FC<{
             </div>
 
             <div className="flex-1 min-h-0 overflow-y-auto pr-1">
+              {role === 'job' && (
+                <div className="mb-3 flex flex-col gap-2">
+                  <GameSectionHeader label="Weapons" right={unmannedCount ? `${unmannedCount} unmanned` : `${weaponSlots.length} crewed`} />
+                  <div className="grid gap-2" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(250px, 1fr))' }}>
+                    {weaponSlots.map((s) => <React.Fragment key={s.id}>{renderWeaponCard(s)}</React.Fragment>)}
+                    {weaponSlots.length === 0 && <div className="text-xs text-slate-500 italic p-2">No weapons on deck.</div>}
+                  </div>
+                  <GameSectionHeader label="Buildings" />
+                </div>
+              )}
               {role ? (
                 <div className="grid gap-2 items-start" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))' }}>
                   {renderUnassignedCard()}

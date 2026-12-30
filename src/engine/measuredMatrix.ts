@@ -1,8 +1,10 @@
-import { WeaponDef, CreatureDef, HateMatrix, CombatConfig } from '../types/combat';
+import { WeaponDef, CreatureDef, HateMatrix, CombatConfig, CrewSimulationConfig } from '../types/combat';
 import { CreatureBehaviorTree } from '../types/behavior';
 import { runHeadless } from './headless';
 import { CREATURE_AGGRESSION_START, CREATURE_AGGRESSION_THRESHOLDS } from './relations';
 import { singleWeaponDeck, parsePlacementKey, SINGLE_WEAPON_DECK_COUNT } from './weaponGrid';
+import { CREW_SPECIALIZATION_CHANCE, DEFENCE_DAMAGE_BONUS, expectedDefenceCrew } from '../data/crewTraits';
+import { DEFAULT_CREW } from './simulation';
 
 /**
  * Measured TTK matrix: each cell is the real simulation run headless (Behemoth sailing a slow wide circle, see
@@ -13,7 +15,9 @@ import { singleWeaponDeck, parsePlacementKey, SINGLE_WEAPON_DECK_COUNT } from '.
  * TTK is measured from the first hit to the kill.
  */
 export const MEASURED_SEEDS = 8;
-export const MEASURED_MAX_SECONDS = 900; // Inefficient band runs to 12 min (Nov 26 2026)
+export const MEASURED_MAX_SECONDS = 450; // Inefficient band runs to 6 min (fights halved Dec 30 2026; was 900)
+/** Cap of the No Weapons row: losing interest wasn't halved with the fights, so it keeps the old 15 min. */
+export const GIVE_UP_MAX_SECONDS = 900;
 /** Stand-in for the player's navigation: the Behemoth sails a wide circle (MEASURED_SPEED_KTS, turning
  *  MEASURED_TURN_DEG_PER_S; odd seeds clockwise, even seeds counter-clockwise). Without it a creature that keeps
  *  attacking one spot of a stationary ship is covered by a single mount. */
@@ -26,8 +30,25 @@ const MEASURED_METHOD = 'sailing-v2-weapon-grid';
  * times without changing any stat (damage rules in math.ts, behavior runtime, aggression, measuring method):
  * older runs then show as stale and stop calibrating the Predicted matrix.
  */
-export const MEASURED_RULES_VERSION = '2026-12-14'; // weapon grid: fore bays 1 cell further forward, Gatling test deck 9 (stern gun)
+export const MEASURED_RULES_VERSION = '2026-12-30'; // weapon crew (Defence bonus before armor), 450 s cap
 export const measuredTurnForSeed = (seed: number) => (seed % 2 === 1 ? 1 : -1) * MEASURED_TURN_DEG_PER_S;
+
+/**
+ * Crew runs (Dec 30 2026): the same matrix with a different weapon crew. The crew can't die in these runs.
+ *  none    = regular crew on every weapon: the baseline the kill-time bands are balanced on
+ *  average = the Defence crew an average ship has (50 crew x 15% x 1/4 = 2), on random weapons per seed
+ *  all     = a Defence specialist on every weapon (the ceiling)
+ */
+export type MeasuredCrewRun = 'none' | 'average' | 'all';
+export const MEASURED_CREW_RUNS: MeasuredCrewRun[] = ['none', 'average', 'all'];
+export const MEASURED_CREW_RUN_LABEL: Record<MeasuredCrewRun, string> = { none: 'No specialization', average: 'Average', all: 'All specialized' };
+
+export function weaponCrewOptions(run: MeasuredCrewRun, crew?: Partial<CrewSimulationConfig>): { defenceGunners: number; defenceDamageBonus: number } {
+  const bonus = crew?.defenceDamageBonus ?? DEFENCE_DAMAGE_BONUS;
+  if (run === 'none') return { defenceGunners: 0, defenceDamageBonus: 0 };
+  if (run === 'all') return { defenceGunners: 999, defenceDamageBonus: bonus };
+  return { defenceGunners: expectedDefenceCrew(DEFAULT_CREW, crew?.specializationChance ?? CREW_SPECIALIZATION_CHANCE), defenceDamageBonus: bonus };
+}
 
 export interface MeasuredCell {
   weaponId: string;
@@ -49,8 +70,8 @@ export interface MeasuredGiveUp {
   max: number | null;
 }
 
-/** Fights in one Measured run: every weapon x creature, plus the No Weapons row (one per creature), x seeds. */
-export const measuredFightCount = (weapons: number, creatures: number) => (weapons + 1) * creatures * MEASURED_SEEDS;
+/** Fights in one Measured run: every weapon x creature x seeds, plus the No Weapons row (no-specialization run only: nothing fires, so crew don't matter). */
+export const measuredFightCount = (weapons: number, creatures: number, run: MeasuredCrewRun = 'none') => (weapons + (run === 'none' ? 1 : 0)) * creatures * MEASURED_SEEDS;
 
 /** Rule-of-thumb give-up time (s) with the ship inside the aggro radius the whole time: calming starts after
  *  calmDelay without a hit, then falls calmRatePerMin until aggression is below the Neutral threshold. The Behemoth
@@ -76,7 +97,10 @@ export interface MeasuredMatrix {
   rulesVersion?: string;
   /** Codename of the deck used per weapon (ALL GATLINGS ...), or 'default mounts'. */
   decks?: Record<string, string>;
-  /** No Weapons row, per creature id (missing on runs made before Dec 10 2026). */
+  /** Weapon crew of this run (missing = none) and how many weapons had a Defence specialist (999 = all). */
+  crewRun?: MeasuredCrewRun;
+  defenceGunners?: number;
+  /** No Weapons row, per creature id (no-specialization run only; missing on runs made before Dec 10 2026). */
   giveUp?: Record<string, MeasuredGiveUp>;
 }
 
@@ -118,13 +142,16 @@ export function runMeasuredMatrix(
   onProgress: (done: number, total: number) => void,
   onDone: (m: MeasuredMatrix) => void,
   presets: Array<{ id: string; codeName: string; slots: Record<string, string | null> }> = [],
-  keepDeckAlive = false
+  keepDeckAlive = false,
+  crewRun: MeasuredCrewRun = 'none',
+  crewConfig?: Partial<CrewSimulationConfig>
 ): () => void {
+  const weaponCrew = weaponCrewOptions(crewRun, crewConfig);
   const decks = Object.fromEntries(setup.weapons.map((w) => [w.id, deckForWeapon(w.id, presets)]));
   const jobs: Array<{ w: string | null; c: string; seed: number }> = [];
   for (const w of setup.weapons) for (const c of setup.creatures) for (let s = 1; s <= MEASURED_SEEDS; s++) jobs.push({ w: w.id, c: c.id, seed: s });
   // No Weapons row: empty deck, real aggression meter (no lock), same sailing circle; stops when the creature gives up
-  for (const c of setup.creatures) for (let s = 1; s <= MEASURED_SEEDS; s++) jobs.push({ w: null, c: c.id, seed: s });
+  if (crewRun === 'none') for (const c of setup.creatures) for (let s = 1; s <= MEASURED_SEEDS; s++) jobs.push({ w: null, c: c.id, seed: s });
   const emptyDeck = singleWeaponSlots('');
   for (const k of Object.keys(emptyDeck)) emptyDeck[k] = null;
   const acc: Record<string, { ttk: number[]; runs: number }> = {};
@@ -137,13 +164,13 @@ export function runMeasuredMatrix(
     while (i < jobs.length && performance.now() - t0 < 40) {
       const j = jobs[i++];
       if (j.w === null) {
-        const r = runHeadless(setup, { creatureId: j.c, slots: emptyDeck, seed: j.seed, maxSeconds: MEASURED_MAX_SECONDS, fightToDeath: false, stopOnRetreat: true, turnDegPerSec: measuredTurnForSeed(j.seed), speedKts: MEASURED_SPEED_KTS, keepDeckAlive, simulateCrew: false });
+        const r = runHeadless(setup, { creatureId: j.c, slots: emptyDeck, seed: j.seed, maxSeconds: GIVE_UP_MAX_SECONDS, fightToDeath: false, stopOnRetreat: true, turnDegPerSec: measuredTurnForSeed(j.seed), speedKts: MEASURED_SPEED_KTS, keepDeckAlive, simulateCrew: false });
         const g = (giveUpAcc[j.c] ||= { t: [], runs: 0 });
         g.runs++;
         if (r.retreatSeconds !== null) g.t.push(r.retreatSeconds);
         continue;
       }
-      const r = runHeadless(setup, { creatureId: j.c, slots: decks[j.w].slots, seed: j.seed, maxSeconds: MEASURED_MAX_SECONDS, fightToDeath: true, turnDegPerSec: measuredTurnForSeed(j.seed), speedKts: MEASURED_SPEED_KTS, keepDeckAlive, simulateCrew: false });
+      const r = runHeadless(setup, { creatureId: j.c, slots: decks[j.w].slots, seed: j.seed, maxSeconds: MEASURED_MAX_SECONDS, fightToDeath: true, turnDegPerSec: measuredTurnForSeed(j.seed), speedKts: MEASURED_SPEED_KTS, keepDeckAlive, simulateCrew: false, ...weaponCrew });
       const k = cellKey(j.w, j.c);
       const a = (acc[k] ||= { ttk: [], runs: 0 });
       a.runs++;
@@ -171,7 +198,7 @@ export function runMeasuredMatrix(
         max: g.t.length ? Math.max(...g.t) : null,
       };
     }
-    onDone({ fingerprint, ranAt: new Date().toLocaleString(), rulesVersion: MEASURED_RULES_VERSION, cells, giveUp, keepDeckAlive, decks: Object.fromEntries(Object.entries(decks).map(([k, d]) => [k, d.name])) });
+    onDone({ fingerprint, ranAt: new Date().toLocaleString(), rulesVersion: MEASURED_RULES_VERSION, crewRun, defenceGunners: weaponCrew.defenceGunners, cells, giveUp: crewRun === 'none' ? giveUp : undefined, keepDeckAlive, decks: Object.fromEntries(Object.entries(decks).map(([k, d]) => [k, d.name])) });
   };
   setTimeout(step, 0);
   return () => { cancelled = true; };

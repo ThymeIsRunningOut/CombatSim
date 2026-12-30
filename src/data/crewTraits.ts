@@ -1,6 +1,8 @@
 /**
- * Crew species and specializations (Dec 2026). Labels for now: every stat multiplier is 1.0, but the crew sim
- * already reads them (HP, PDW damage / range / fire rate, move speed), so balancing them later is data-only.
+ * Crew species and specializations (Dec 2026). Stat multipliers are all 1.0 (the crew sim already reads them: HP, PDW
+ * damage / range / fire rate, move speed). The one specialization with an effect is Defence (Dec 30 2026): +25% damage
+ * on the weapon they crew and on their PDW, before armor (crewConfig.defenceDamageBonus). The other three work outside
+ * combat, so they stay labels in the sim.
  */
 
 export type CrewSpecies = 'human' | 'crabari' | 'nasobi' | 'knidaria' | 'auri' | 'aetherids';
@@ -48,8 +50,18 @@ export const CREW_SPECIALIZATIONS: CrewSpecializationDef[] = [
   { id: 'service', name: 'Service', color: '#2FC372', mods: { ...NEUTRAL_MODS } },
 ];
 
-/** Chance that a new crew member has a specialization (picked evenly among the four). */
-export const CREW_SPECIALIZATION_CHANCE = 0.1;
+/** Chance that a crew member has a specialization (picked evenly among the four); crewConfig.specializationChance. */
+export const CREW_SPECIALIZATION_CHANCE = 0.15;
+/** Extra raw damage of a weapon crewed by a Defence specialist, and of their PDW; crewConfig.defenceDamageBonus. */
+export const DEFENCE_DAMAGE_BONUS = 0.25;
+
+/** Defence crew expected on a ship of this size: 50 x 15% x 1/4 = 1.9 -> 2 (the Average run of the Measured TTK matrix). */
+export const expectedDefenceCrew = (crew: number, chance: number = CREW_SPECIALIZATION_CHANCE) =>
+  Math.round((crew * chance) / CREW_SPECIALIZATIONS.length);
+
+/** Raw damage multiplier of a crew member's weapon or PDW. */
+export const defenceDamageMul = (spec: CrewSpecialization | null | undefined, bonus: number = DEFENCE_DAMAGE_BONUS) =>
+  (spec === 'defence' ? 1 + Math.max(0, bonus) : 1);
 
 /** Default crew: all humans. Weights are relative (they don't have to add up to 1). */
 export const DEFAULT_SPECIES_MIX: Partial<Record<CrewSpecies, number>> = { human: 1 };
@@ -103,8 +115,8 @@ export function pickSpecies(mix: Partial<Record<CrewSpecies, number>> | undefine
   return entries[entries.length - 1][0];
 }
 
-export function rollSpecialization(r1: number, r2: number): CrewSpecialization | null {
-  if (r1 >= CREW_SPECIALIZATION_CHANCE) return null;
+export function rollSpecialization(r1: number, r2: number, chance: number = CREW_SPECIALIZATION_CHANCE): CrewSpecialization | null {
+  if (r1 >= chance) return null;
   return CREW_SPECIALIZATIONS[Math.min(CREW_SPECIALIZATIONS.length - 1, Math.floor(r2 * CREW_SPECIALIZATIONS.length))].id;
 }
 

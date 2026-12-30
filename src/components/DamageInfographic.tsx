@@ -7,7 +7,7 @@ import {
   DamageBand, DamageCell, DamageReport, DAMAGE_BANDS, DAMAGE_SEEDS,
   damageCellKey, damageFightCount, damageFingerprint, runDamageReport,
 } from '../engine/damageReport';
-import { MEASURED_MAX_SECONDS, MEASURED_RULES_VERSION, MEASURED_SPEED_KTS } from '../engine/measuredMatrix';
+import { MEASURED_MAX_SECONDS, GIVE_UP_MAX_SECONDS, MEASURED_RULES_VERSION, MEASURED_SPEED_KTS } from '../engine/measuredMatrix';
 import { GamePortrait, creaturePortrait, creaturePortraitFraming } from './ui/Game';
 import { creatureDamageNotes } from '../engine/creatureDamageNotes';
 
@@ -166,7 +166,7 @@ export const DamageInfographic: React.FC<DamageInfographicProps> = ({
           <div className="text-[11px] text-slate-300 truncate">{weaponName(cell.weaponId)}</div>
           <div className="text-[10px] text-slate-500">
             {bored ? `gives up after ${fmtTime(cell.seconds)}` : `kill in ${fmtTime(cell.seconds)}`}
-            {unfinished > 0 && <span className="text-amber-300"> · {unfinished}/{cell.runs} {bored ? 'still hunting' : 'not killed'} at {MEASURED_MAX_SECONDS / 60} min</span>}
+            {unfinished > 0 && <span className="text-amber-300"> · {unfinished}/{cell.runs} {bored ? 'still hunting' : 'not killed'} at {(bored ? GIVE_UP_MAX_SECONDS : MEASURED_MAX_SECONDS) / 60} min</span>}
           </div>
         </div>
 

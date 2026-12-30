@@ -47,7 +47,8 @@ import { knotsSpeedToPxPerSec, metersToPx, pxToMeters, CROWD_DISPERSION_DEFAULT_
 import { updateCreatureAI } from './creatureAI';
 import { DEFAULT_BUILDINGS, DEFAULT_CREW_CONFIG } from '../data/presets';
 import { syncCrewAgents, tickCrewSimulation } from './crew';
-import { syncAssignedCounts, damageCrew, adjustSlotCrew, assignCrewMember, autoAssign, applySpeciesMix, slotRole, crewMaxHp, buildingRole, initialAssignment } from './crewRoster';
+import { syncAssignedCounts, damageCrew, adjustSlotCrew, assignCrewMember, autoAssign, applySpeciesMix, applySpecializationChance, slotRole, crewMaxHp, buildingRole, initialAssignment, crewWeapons, assignGunner } from './crewRoster';
+import { defenceDamageMul, traitRng } from '../data/crewTraits';
 import type { CrewSpecies } from '../data/crewTraits';
 import { DEFAULT_DECK_BUILDINGS, DeckLayoutEntry, findFreeSpot, canPlaceBuilding, slotFootprintPos } from './deckGrid';
 import { UTILITY_SLOTS, UtilityType, newUtility } from '../data/utilities';
@@ -218,6 +219,75 @@ export class SimulationEngine {
    */
   crewSimEnabled: boolean = true;
 
+  /* ---------- Weapon crew (Dec 30 2026): one crew slot per weapon; an empty weapon doesn't fire ---------- */
+
+  /**
+   * Headless / Measured runs: weapons are crewed by a fixed test crew instead of real crew members, so losses on deck never
+   * silence a gun. `defence` weapons (random, spread evenly over the seeds) have a Defence specialist, the rest regular crew.
+   * null = the live ship (real gunners).
+   */
+  testWeaponCrew: { defence: number; bonus: number; seed: number } | null = null;
+
+  setTestWeaponCrew(crew: { defence: number; bonus: number; seed: number }) {
+    this.testWeaponCrew = crew;
+    const mounts = this.behemoth.slots.filter((s) => s.weapon);
+    // Random weapons, spread evenly over seeds 1, 2, 3 ...: each seed picks among the weapons picked least so far (kill times
+    // depend a lot on the mount, so 8 plain rolls could favour one). Own RNG stream: never shifts the engine RNG, and the
+    // choice is the same for every creature
+    const r = traitRng('weapon-crew');
+    const used = mounts.map(() => 0);
+    let picked = new Set<number>();
+    for (let seed = 1; seed <= Math.max(1, Math.min(1000, crew.seed)); seed++) {
+      const order = mounts.map((_, i) => ({ i, k: used[i] + r() })).sort((a, b) => a.k - b.k);
+      picked = new Set(order.slice(0, crew.defence).map((x) => x.i));
+      picked.forEach((i) => used[i]++);
+    }
+    mounts.forEach((s, i) => { s.gunnerId = null; s.crewState = 'manned'; s.crewDamageMul = picked.has(i) ? 1 + crew.bonus : 1; });
+  }
+
+  /** Crews every empty weapon from a crew nobody has placed yet (new ship, reset, new deck layout). */
+  private crewFreshWeapons() {
+    for (const s of this.behemoth.slots) s.gunnerId = null; // the old crew is gone: not a loss
+    if (this.testWeaponCrew) return;
+    crewWeapons(this.behemoth, this.crewAgents, { freshCrew: true });
+    this.refreshWeaponCrew();
+  }
+
+  /** New weapons take a jobless crew member (Defence first). */
+  private crewNewWeapons(slots?: WeaponSlot[]) {
+    if (this.testWeaponCrew) return;
+    crewWeapons(this.behemoth, this.crewAgents, { slots });
+    this.refreshWeaponCrew();
+  }
+
+  /** Derives each weapon's crew state and damage multiplier from the crew; logs weapons that lost their gunner. */
+  refreshWeaponCrew() {
+    if (this.testWeaponCrew) return;
+    const byJob = new Map<string, CrewMemberAgent>();
+    for (const a of this.crewAgents) if (a.assignedJobSlotId && a.hp > 0 && a.status !== 'snatched') byJob.set(a.assignedJobSlotId, a);
+    for (const s of this.behemoth.slots) {
+      if (!s.weapon) continue;
+      const g = byJob.get(s.id);
+      if (!g && s.gunnerId && !this.crewAgents.some((a) => a.id === s.gunnerId)) {
+        this.addLog(`[CREW] ${s.weapon.name} (${s.row} ${s.slotIndex + 1}) lost its gunner and stops firing. Assign someone in Crew Management.`, 'danger');
+      }
+      s.gunnerId = g?.id ?? null;
+      s.crewState = !g ? 'unmanned' : g.engaged ? 'away' : 'manned';
+      s.crewDamageMul = defenceDamageMul(g?.specialization, this.behemoth.crewConfig?.defenceDamageBonus);
+    }
+  }
+
+  /** Can this weapon fire as far as its crew goes? The Pure Benchmark ignores crew (it checks the formula). */
+  weaponManned(slot: WeaponSlot): boolean { return this.benchmarkMode || slot.crewState === 'manned'; }
+
+  private crewDamageMul(slot: WeaponSlot): number { return this.benchmarkMode ? 1 : slot.crewDamageMul ?? 1; }
+
+  /** Weapons that would stop firing if these crew took a PDW. */
+  weaponsSilencedBy(ids: string[]): number {
+    const set = new Set(ids);
+    return this.crewAgents.filter((a) => set.has(a.id) && !a.engaged && this.behemoth.slots.some((s) => s.weapon && s.health > 0 && s.id === a.assignedJobSlotId) && this.findKitFor(a)).length;
+  }
+
   /** Next weapon mount id number (`wpn_<n>`). */
   nextWeaponMountId = 0;
 
@@ -301,8 +371,10 @@ export class SimulationEngine {
       this.behemoth.crewMemberHp,
       this.vesselCenter,
       this.behemoth.buildingSlots,
-      this.behemoth.crewConfig?.speciesMix
+      this.behemoth.crewConfig?.speciesMix,
+      this.behemoth.crewConfig?.specializationChance
     );
+    this.crewFreshWeapons();
   }
 
   spawnCreature(defId: string, replaceExisting: boolean = true, customPosition?: { x: number; y: number }, swarmTierId?: string) {
@@ -740,6 +812,7 @@ export class SimulationEngine {
     for (const pw of fit.placed) mounts.push(makeWeaponSlot(`wpn_${this.nextWeaponMountId++}`, byId.get(pw.weaponId)!, pw));
     renumberWeaponSlots(mounts);
     this.behemoth.slots = mounts;
+    this.crewNewWeapons();
     if (fit.dropped.length) {
       this.addLog(`[LOADOUT] No room on the weapon grid for ${fit.dropped.length} weapon(s): ${fit.dropped.map((d) => byId.get(d.weaponId)?.name ?? d.weaponId).join(', ')}`, 'warn');
     }
@@ -767,6 +840,7 @@ export class SimulationEngine {
     const slot = makeWeaponSlot(`wpn_${this.nextWeaponMountId++}`, w, at);
     this.behemoth.slots.push(slot);
     renumberWeaponSlots(this.behemoth.slots);
+    this.crewNewWeapons([slot]);
     return slot;
   }
 
@@ -784,6 +858,7 @@ export class SimulationEngine {
     const n = this.behemoth.slots.length;
     this.behemoth.slots = this.behemoth.slots.filter((s) => s.id !== slotId);
     renumberWeaponSlots(this.behemoth.slots);
+    syncAssignedCounts(this.behemoth, this.crewAgents); // its gunner is free again
     return this.behemoth.slots.length < n;
   }
 
@@ -814,7 +889,7 @@ export class SimulationEngine {
       return false;
     }
     const fresh = makeWeaponSlot(slot.id, w, at);
-    Object.assign(slot, fresh, { health: Math.min(slot.health, fresh.maxHealth) });
+    Object.assign(slot, fresh, { health: Math.min(slot.health, fresh.maxHealth) }); // the gunner stays
     renumberWeaponSlots(this.behemoth.slots);
     return true;
   }
@@ -975,7 +1050,8 @@ export class SimulationEngine {
       bs.utilities = bs.utilities.map((u) => (u ? newUtility(u.type) : null)); // fresh kits for a fresh test
     }
     b.crew = b.maxCrew;
-    this.crewAgents = syncCrewAgents([], b.crew, b.crewMemberHp || CREW_HP, this.vesselCenter, b.buildingSlots, b.crewConfig?.speciesMix);
+    this.crewAgents = syncCrewAgents([], b.crew, b.crewMemberHp || CREW_HP, this.vesselCenter, b.buildingSlots, b.crewConfig?.speciesMix, b.crewConfig?.specializationChance);
+    this.crewFreshWeapons();
     syncAssignedCounts(b, this.crewAgents);
     this.addLog('[RESET] Behemoth restored: full health, stuns cleared, default crew and assignments.', 'info');
   }
@@ -1166,10 +1242,11 @@ export class SimulationEngine {
       this.addLog(`CRITICAL ALARM: Behemoth listing past 35° (${this.behemoth.tiltAngle.toFixed(1)}°)! Capsizing risk!`, 'danger');
     }
 
-    // 2. Track power grid draw
+    // 2. Weapon crew, then the power grid draw
+    this.refreshWeaponCrew();
     let currentPowerDraw = 0;
     for (const slot of this.behemoth.slots) {
-      if (slot.weapon && slot.health > 0 && slot.powerDrawActive && !slot.isStunned) {
+      if (slot.weapon && slot.health > 0 && slot.powerDrawActive && !slot.isStunned && this.weaponManned(slot)) {
         // Continuous weapons (beams, sprays) draw power only while emitting
         if (isContinuousWeapon(slot.weapon) && !slot.beamActive) continue;
         currentPowerDraw += slot.weapon.powerDraw;
@@ -1286,6 +1363,13 @@ export class SimulationEngine {
       // Handle individual projectile interval delay
       if (slot.cooldownRemaining > 0) {
         slot.cooldownRemaining -= dt;
+      }
+
+      // No gunner (or the gunner is out fighting with a PDW): the weapon holds its charges and doesn't fire
+      if (!this.weaponManned(slot)) {
+        slot.isFiring = false;
+        slot.beamActive = false;
+        continue;
       }
 
       // Fleet pacify effect: no weapon may fire
@@ -1994,7 +2078,8 @@ export class SimulationEngine {
         this.behemoth.crewMemberHp || CREW_HP,
         this.vesselCenter,
         this.behemoth.buildingSlots,
-        this.behemoth.crewConfig?.speciesMix
+        this.behemoth.crewConfig?.speciesMix,
+        this.behemoth.crewConfig?.specializationChance
       );
     }
 
@@ -2111,10 +2196,10 @@ export class SimulationEngine {
     if (!this.crewSimEnabled) return out; // crew simulation off (Measured runs): nobody engages
     const blocked = this.engageBlockedReason();
     if (blocked) { this.addLog(`[CREW] Can't engage: ${blocked}.`, 'warn'); return out; }
-    // Healthiest first (Dec 14 2026): when there are fewer kit charges than crew, the healthier crew get the
-    // weapons. Each picks up from their workplace kit first, then their housing kit (findKitFor).
+    // Healthiest first (Dec 14 2026), Defence specialists on a tie (Dec 30 2026): when there are fewer kit charges than
+    // crew, they get the weapons. Each picks up from their workplace kit first, then their housing kit (findKitFor).
     const hpShare = (a: CrewMemberAgent) => (a.maxHp > 0 ? a.hp / a.maxHp : 0);
-    const queue = this.crewAgents.filter((a) => set.has(a.id)).sort((x, y) => hpShare(y) - hpShare(x));
+    const queue = this.crewAgents.filter((a) => set.has(a.id)).sort((x, y) => hpShare(y) - hpShare(x) || Number(y.specialization === 'defence') - Number(x.specialization === 'defence'));
     for (const a of queue) {
       if (a.engaged) { out.already++; continue; }
       const kit = this.findKitFor(a);
@@ -2128,6 +2213,7 @@ export class SimulationEngine {
       a.engaged = true;
       out.engaged++;
     }
+    this.refreshWeaponCrew(); // gunners who took a PDW leave their weapon
     if (out.engaged) this.addLog(`[CREW] ${out.engaged} crew armed and engaged${out.noKit ? ` (${out.noKit} without a kit)` : ''}.`, 'warn');
     return out;
   }
@@ -2137,6 +2223,7 @@ export class SimulationEngine {
     const set = new Set(ids);
     let n = 0;
     for (const a of this.crewAgents) if (set.has(a.id) && a.engaged) { a.engaged = false; n++; }
+    this.refreshWeaponCrew();
     if (n) this.addLog(`[CREW] ${n} crew stood down.`, 'info');
     return n;
   }
@@ -2267,6 +2354,7 @@ export class SimulationEngine {
       a.hiddenInSlotId = null; a.targetSlotId = null;
     }
     for (const a of this.crewAgents) initialAssignment(a, this.crewAgents, slots);
+    this.crewFreshWeapons();
     this.enforceCrewCap();
   }
 
@@ -2278,10 +2366,21 @@ export class SimulationEngine {
   }
 
   assignCrewMemberTo(agentId: string, role: 'housing' | 'job', slotId: string | null): boolean {
-    return assignCrewMember(this.behemoth, this.crewAgents, agentId, role, slotId);
+    const ok = assignCrewMember(this.behemoth, this.crewAgents, agentId, role, slotId);
+    this.refreshWeaponCrew(); // they may have left a weapon
+    return ok;
   }
 
+  /** Crew Management: puts a crew member on a weapon (swaps out its current gunner). */
+  assignGunnerTo(agentId: string, weaponSlotId: string): boolean {
+    const ok = assignGunner(this.behemoth, this.crewAgents, agentId, weaponSlotId);
+    this.refreshWeaponCrew();
+    return ok;
+  }
+
+  /** Workplaces: empty weapons are crewed first (Defence specialists first), then the buildings. */
   autoAssignCrew(role: 'housing' | 'job') {
+    if (role === 'job') this.crewNewWeapons();
     autoAssign(this.behemoth, this.crewAgents, role);
   }
 
@@ -2289,6 +2388,7 @@ export class SimulationEngine {
   unassignCrewMember(agentId: string) {
     assignCrewMember(this.behemoth, this.crewAgents, agentId, 'housing', null);
     assignCrewMember(this.behemoth, this.crewAgents, agentId, 'job', null);
+    this.refreshWeaponCrew();
   }
 
   /** New species weights: stored in the crew config and applied to the current crew (names follow species). */
@@ -2301,10 +2401,12 @@ export class SimulationEngine {
 
 
   updateCrewConfig(partial: Partial<CrewSimulationConfig>) {
+    const chance = this.behemoth.crewConfig?.specializationChance;
     this.behemoth.crewConfig = {
       ...this.behemoth.crewConfig,
       ...partial,
     };
+    if (this.behemoth.crewConfig.specializationChance !== chance) applySpecializationChance(this.crewAgents, this.behemoth.crewConfig.specializationChance);
   }
 
   /**
@@ -3011,7 +3113,7 @@ export class SimulationEngine {
         vx: 0,
         vy: 0,
         damageType: w.damageType,
-        dpp: w.dpp,
+        dpp: w.dpp * this.crewDamageMul(slot),
         pushback: w.pushback,
         aoe: metersToPx(w.aoe), // def m -> runtime px
         aoeFalloff: w.aoeFalloff ?? 0,
@@ -3050,7 +3152,7 @@ export class SimulationEngine {
       maxTravelPx: weaponDistancePx(w),
       traveledPx: 0,
       damageType: w.damageType,
-      dpp: w.dpp,
+      dpp: w.dpp * this.crewDamageMul(slot),
       pushback: w.pushback,
       aoe: metersToPx(w.aoe), // def m -> runtime px
       trajectory: 'Line',
@@ -3383,7 +3485,7 @@ export class SimulationEngine {
     const len = hit ? hit.t : maxLen;
     if (hit && w.oneTargetPerBurst && !slot.burstLock) slot.burstLock = { creatureId: hit.creature.id, entityIndex: hit.idx };
     // Single-target damage lands on the swarm member nearest the hit point, i.e. the struck (locked) member
-    if (hit) this.applyDamageToCreature(hit.creature, w.damageType, w.dps * dt, w.pushback * dt, hit.x, hit.y, 0, false, undefined, dt);
+    if (hit) this.applyDamageToCreature(hit.creature, w.damageType, w.dps * this.crewDamageMul(slot) * dt, w.pushback * dt, hit.x, hit.y, 0, false, undefined, dt);
     // Visual-only beam segment (lives one frame)
     this.projectiles.push({
       id: `beam_${slot.id}_${this.timeElapsed.toFixed(3)}`,
@@ -3404,12 +3506,12 @@ export class SimulationEngine {
       if (creature.isSwarm && creature.swarmEntities) {
         for (const ent of creature.swarmEntities) {
           if (ent.hp <= 0 || !this.isInMountSpray(w, mx, my, facingDeg, ent.x, ent.y, ent.radius || 12)) continue;
-          this.applyDamageToCreature(creature, w.damageType, w.dps * dt, 0, ent.x, ent.y, 0, false, undefined, dt);
+          this.applyDamageToCreature(creature, w.damageType, w.dps * this.crewDamageMul(slot) * dt, 0, ent.x, ent.y, 0, false, undefined, dt);
           const d = distance(mx, my, ent.x, ent.y);
           if (d < nearest) { nearest = d; firstHit = { x: ent.x, y: ent.y }; }
         }
       } else if (this.isInMountSpray(w, mx, my, facingDeg, creature.x, creature.y, creature.radius)) {
-        this.applyDamageToCreature(creature, w.damageType, w.dps * dt, w.pushback * dt, creature.x, creature.y, 0, false, undefined, dt);
+        this.applyDamageToCreature(creature, w.damageType, w.dps * this.crewDamageMul(slot) * dt, w.pushback * dt, creature.x, creature.y, 0, false, undefined, dt);
         const d = distance(mx, my, creature.x, creature.y);
         if (d < nearest) { nearest = d; firstHit = { x: creature.x, y: creature.y }; }
       }
@@ -3424,7 +3526,7 @@ export class SimulationEngine {
         sourceSlotId: slot.id, weaponId: slot.weapon?.id, sourceX: hitPoint.x, sourceY: hitPoint.y, x: hitPoint.x, y: hitPoint.y,
         targetX: hitPoint.x, targetY: hitPoint.y, vx: 0, vy: 0,
         damageType: 'Chemical',
-        dpp: (w.dps * SPRAY_CLOUD_DPS_SHARE) / 1.8, // cloud tick applies dpp * dt * 1.8
+        dpp: (w.dps * this.crewDamageMul(slot) * SPRAY_CLOUD_DPS_SHARE) / 1.8, // cloud tick applies dpp * dt * 1.8
         pushback: 0, aoe: metersToPx(w.aoe || 30), trajectory: 'Line', arcProgress: 0, arcHeight: 0,
         color: w.color, createdTime: this.timeElapsed, duration: w.duration,
         isCloud: true, cloudRadius: metersToPx(w.aoe || 30), cloudDuration: 0, cloudMaxDuration: w.duration,
@@ -3701,8 +3803,9 @@ export class SimulationEngine {
     this.behemoth.crew = this.behemoth.maxCrew;
     // Rebuild the crew from the fresh seed (they were created in the constructor from whatever the RNG held then,
     // which made seeded runs differ between runs in the same session)
-    this.crewAgents = syncCrewAgents([], this.behemoth.crew, this.behemoth.crewMemberHp || CREW_HP, this.vesselCenter, this.behemoth.buildingSlots, this.behemoth.crewConfig?.speciesMix);
+    this.crewAgents = syncCrewAgents([], this.behemoth.crew, this.behemoth.crewMemberHp || CREW_HP, this.vesselCenter, this.behemoth.buildingSlots, this.behemoth.crewConfig?.speciesMix, this.behemoth.crewConfig?.specializationChance);
     syncAssignedCounts(this.behemoth, this.crewAgents);
+    this.crewFreshWeapons();
     this.pdwShots = [];
     this.behemoth.engineHp = this.behemoth.maxEngineHp ?? DEFAULT_ENGINE_HP;
     this.behemoth.slowTimer = 0;

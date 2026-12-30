@@ -33,9 +33,9 @@ interface CrewPdwPanelProps {
 const STORAGE_KEY = 'combatsim_crew_pdw_v1';
 const UPDATED_EVENT = 'combatsim-crew-pdw-updated'; // keeps the PDW tab and the Tuning side panel in step
 const WORKER_COUNT = typeof navigator !== 'undefined' ? Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1)) : 1;
-// Reference: the turret TTK bands (Efficient <= 300 s, Inefficient > 465 s)
-const BAND_EFF = 300;
-const BAND_INEFF = 465;
+// Reference: the turret TTK bands (Efficient <= 150 s, Inefficient > 233 s)
+const BAND_EFF = 150;
+const BAND_INEFF = 233;
 
 const fmtTime = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
 

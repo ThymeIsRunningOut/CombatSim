@@ -1,4 +1,5 @@
 import React from 'react';
+import { SliderInput } from '../SliderInput';
 import { NODE_DESCRIPTIONS } from '../../data/nodeHelp';
 import { BehaviorNode, BehaviorState, FormationType, ComparisonOp } from '../../types/behavior';
 import { Trash2, Sliders, Shield, Zap, Flame, Clock, Compass, Users, Layers, Repeat, CornerDownRight } from 'lucide-react';
@@ -141,8 +142,7 @@ export const NodePropertiesInspector: React.FC<NodePropertiesInspectorProps> = (
                     {formatSpeedDisplay(node.speed ?? 12).knots} kts ({formatSpeedDisplay(node.speed ?? 12).mps} m/s)
                   </span>
                 </div>
-                <input
-                  type="range"
+                <SliderInput unit="kts" typedMin={0.1} typedMax={100}
                   min="2"
                   max="60"
                   step="0.5"
@@ -157,8 +157,7 @@ export const NodePropertiesInspector: React.FC<NodePropertiesInspectorProps> = (
                   <span className="text-slate-400">Speed Multiplier</span>
                   <span className="text-cyan-400 font-bold">{node.speedMultiplier ?? 1.0}x</span>
                 </div>
-                <input
-                  type="range"
+                <SliderInput unit="×" typedMin={0}
                   min="0.5"
                   max="4.0"
                   step="0.1"
@@ -174,8 +173,7 @@ export const NodePropertiesInspector: React.FC<NodePropertiesInspectorProps> = (
                     <span className="text-slate-400">Target Distance (m)</span>
                     <span className="text-cyan-400 font-bold">{node.minDistance ?? 96}m</span>
                   </div>
-                  <input
-                    type="range"
+                  <SliderInput unit="m" typedMin={0}
                     min="20"
                     max="1250"
                     step="5"
@@ -196,8 +194,7 @@ export const NodePropertiesInspector: React.FC<NodePropertiesInspectorProps> = (
                   <span className="text-slate-400">Strike Damage</span>
                   <span className="text-rose-400 font-bold">{node.damage ?? 120}</span>
                 </div>
-                <input
-                  type="range"
+                <SliderInput typedMin={0}
                   min="10"
                   max="1200"
                   step="10"
@@ -239,8 +236,7 @@ export const NodePropertiesInspector: React.FC<NodePropertiesInspectorProps> = (
                   <span className="text-slate-400">Cooldown / Attack Duration (sec)</span>
                   <span className="text-amber-400 font-bold">{node.cooldown ?? 2.0}s</span>
                 </div>
-                <input
-                  type="range"
+                <SliderInput unit="s" typedMin={0}
                   min="0.1"
                   max="10.0"
                   step="0.1"
@@ -255,8 +251,7 @@ export const NodePropertiesInspector: React.FC<NodePropertiesInspectorProps> = (
                   <span className="text-slate-400">Stun Chance</span>
                   <span className="text-amber-400 font-bold">{Math.round((node.stunChance ?? 0.1) * 100)}%</span>
                 </div>
-                <input
-                  type="range"
+                <SliderInput unit="%" typedMax={100}
                   min="0"
                   max="100"
                   step="5"
@@ -271,8 +266,7 @@ export const NodePropertiesInspector: React.FC<NodePropertiesInspectorProps> = (
                   <span className="text-slate-400">Stun Duration</span>
                   <span className="text-amber-400 font-bold">{node.stunDuration ?? 1.5}s</span>
                 </div>
-                <input
-                  type="range"
+                <SliderInput unit="s" typedMin={0}
                   min="0.5"
                   max="8.0"
                   step="0.5"
@@ -292,8 +286,7 @@ export const NodePropertiesInspector: React.FC<NodePropertiesInspectorProps> = (
                   <span className="text-slate-400">Duration (sec)</span>
                   <span className="text-blue-400 font-bold">{node.duration ?? 3.0}s</span>
                 </div>
-                <input
-                  type="range"
+                <SliderInput unit="s" typedMin={0}
                   min="0.2"
                   max="20.0"
                   step="0.1"
@@ -310,8 +303,7 @@ export const NodePropertiesInspector: React.FC<NodePropertiesInspectorProps> = (
                       <span className="text-slate-400">Glide Aerodynamic Drag Decay</span>
                       <span className="text-blue-400 font-bold">{node.decayRate ?? 1.8}</span>
                     </div>
-                    <input
-                      type="range"
+                    <SliderInput typedMin={0}
                       min="0.2"
                       max="5.0"
                       step="0.1"
@@ -325,8 +317,7 @@ export const NodePropertiesInspector: React.FC<NodePropertiesInspectorProps> = (
                       <span className="text-slate-400">Min Glide Coast Speed</span>
                       <span className="text-blue-400 font-bold">{node.minGlideSpeed ?? 15.2} kts</span>
                     </div>
-                    <input
-                      type="range"
+                    <SliderInput unit="kts"
                       min="0"
                       max="45"
                       step="0.5"
@@ -359,7 +350,7 @@ export const NodePropertiesInspector: React.FC<NodePropertiesInspectorProps> = (
                   <span className="text-slate-400">Duration (s)</span>
                   <span className="text-cyan-400 font-bold">{node.duration ?? 2.5}s</span>
                 </div>
-                <input type="range" min="0.3" max="5" step="0.1" value={node.duration ?? 2.5}
+                <SliderInput unit="s" typedMin={0} min="0.3" max="5" step="0.1" value={node.duration ?? 2.5}
                   onChange={(e) => updateParam('duration', Number(e.target.value))} className="w-full accent-cyan-400" />
               </div>
               <div>
@@ -367,8 +358,7 @@ export const NodePropertiesInspector: React.FC<NodePropertiesInspectorProps> = (
                   <span className="text-slate-400">Spread Radius (m)</span>
                   <span className="text-cyan-400 font-bold">{node.spreadRadius ?? 231}m</span>
                 </div>
-                <input
-                  type="range"
+                <SliderInput unit="m" typedMin={0}
                   min="75"
                   max="580"
                   step="5"
@@ -383,8 +373,7 @@ export const NodePropertiesInspector: React.FC<NodePropertiesInspectorProps> = (
                   <span className="text-slate-400">Scatter Speed</span>
                   <span className="text-cyan-400 font-bold">{node.scatterSpeed ?? 220}</span>
                 </div>
-                <input
-                  type="range"
+                <SliderInput
                   min="80"
                   max="350"
                   step="10"
@@ -431,8 +420,7 @@ export const NodePropertiesInspector: React.FC<NodePropertiesInspectorProps> = (
                   <span className="text-slate-400">Entity Spacing (m)</span>
                   <span className="text-cyan-400 font-bold">{node.spacing ?? 38.5}m</span>
                 </div>
-                <input
-                  type="range"
+                <SliderInput unit="m" typedMin={1}
                   min="20"
                   max="96"
                   step="1"
@@ -450,8 +438,7 @@ export const NodePropertiesInspector: React.FC<NodePropertiesInspectorProps> = (
                       {formatSpeedDisplay(node.reformSpeed ?? 15).knots} kts ({formatSpeedDisplay(node.reformSpeed ?? 15).mps} m/s)
                     </span>
                   </div>
-                  <input
-                    type="range"
+                  <SliderInput unit="kts" typedMin={0.1} typedMax={100}
                     min="2"
                     max="60"
                     step="0.5"
@@ -471,8 +458,7 @@ export const NodePropertiesInspector: React.FC<NodePropertiesInspectorProps> = (
                 <span className="text-slate-400">Target Damage Threshold</span>
                 <span className="text-amber-400 font-bold">{node.targetDamage ?? 200} HP</span>
               </div>
-              <input
-                type="range"
+              <SliderInput typedMin={0}
                 min="20"
                 max="1200"
                 step="20"
@@ -516,8 +502,7 @@ export const NodePropertiesInspector: React.FC<NodePropertiesInspectorProps> = (
                 <span className="text-slate-400">HP Threshold (% remaining)</span>
                 <span className="text-amber-400 font-bold">{node.healthPercent ?? 50}%</span>
               </div>
-              <input
-                type="range"
+              <SliderInput unit="%" typedMin={0} typedMax={100}
                 min="5"
                 max="95"
                 step="5"
@@ -576,8 +561,7 @@ export const NodePropertiesInspector: React.FC<NodePropertiesInspectorProps> = (
                     <span className="text-slate-400">Iterations Count</span>
                     <span className="text-emerald-400 font-bold">{node.repeatCount ?? 3}x</span>
                   </div>
-                  <input
-                    type="range"
+                  <SliderInput integer
                     min="1"
                     max="15"
                     step="1"
@@ -616,8 +600,7 @@ export const NodePropertiesInspector: React.FC<NodePropertiesInspectorProps> = (
                   <span className="text-slate-400">True Branch Chance (Probability)</span>
                   <span className="text-emerald-400 font-bold">{Math.round((node.chance ?? 0.7) * 100)}%</span>
                 </div>
-                <input
-                  type="range"
+                <SliderInput unit="%" typedMax={100}
                   min="0"
                   max="100"
                   step="5"
@@ -642,8 +625,7 @@ export const NodePropertiesInspector: React.FC<NodePropertiesInspectorProps> = (
                     {formatSpeedDisplay(node.speed ?? 15).knots} kts ({formatSpeedDisplay(node.speed ?? 15).mps} m/s)
                   </span>
                 </div>
-                <input
-                  type="range"
+                <SliderInput unit="kts" typedMin={0.1} typedMax={100}
                   min="2"
                   max="60"
                   step="0.5"
@@ -657,8 +639,7 @@ export const NodePropertiesInspector: React.FC<NodePropertiesInspectorProps> = (
                   <span className="text-slate-400">Flock Separation Dist</span>
                   <span className="text-cyan-400 font-bold">{node.flockSeparationDist ?? 46}m</span>
                 </div>
-                <input
-                  type="range"
+                <SliderInput unit="m" typedMin={1}
                   min="20"
                   max="155"
                   step="1"
@@ -672,8 +653,7 @@ export const NodePropertiesInspector: React.FC<NodePropertiesInspectorProps> = (
                   <span className="text-slate-400">Cruise Duration</span>
                   <span className="text-cyan-400 font-bold">{node.duration ?? 3.5}s</span>
                 </div>
-                <input
-                  type="range"
+                <SliderInput unit="s" typedMin={0}
                   min="1.0"
                   max="15.0"
                   step="0.5"
@@ -693,8 +673,7 @@ export const NodePropertiesInspector: React.FC<NodePropertiesInspectorProps> = (
                   <span className="text-slate-400">Panic Scatter Speed</span>
                   <span className="text-cyan-400 font-bold">{node.scatterSpeed ?? 180} kts</span>
                 </div>
-                <input
-                  type="range"
+                <SliderInput
                   min="80"
                   max="350"
                   step="10"
@@ -709,8 +688,7 @@ export const NodePropertiesInspector: React.FC<NodePropertiesInspectorProps> = (
                   <span className="text-slate-400">Dissipate Duration</span>
                   <span className="text-cyan-400 font-bold">{node.dissipateDuration ?? 0.8}s</span>
                 </div>
-                <input
-                  type="range"
+                <SliderInput unit="s" typedMin={0}
                   min="0.3"
                   max="3.0"
                   step="0.1"
@@ -745,8 +723,7 @@ export const NodePropertiesInspector: React.FC<NodePropertiesInspectorProps> = (
                       <span className="text-slate-400">Squad Assault Duration</span>
                       <span className="text-cyan-400 font-bold">{node.squadAssaultDuration ?? 2.2}s</span>
                     </div>
-                    <input
-                      type="range"
+                    <SliderInput unit="s" typedMin={0}
                       min="0.5"
                       max="6.0"
                       step="0.1"
@@ -762,8 +739,7 @@ export const NodePropertiesInspector: React.FC<NodePropertiesInspectorProps> = (
                         <span className="text-slate-400">Min Squad</span>
                         <span className="text-cyan-400 font-bold">{node.groupMinSize ?? 3}</span>
                       </div>
-                      <input
-                        type="range"
+                      <SliderInput integer
                         min="1"
                         max="8"
                         step="1"
@@ -783,8 +759,7 @@ export const NodePropertiesInspector: React.FC<NodePropertiesInspectorProps> = (
                         <span className="text-slate-400">Max Squad</span>
                         <span className="text-cyan-400 font-bold">{node.groupMaxSize ?? 5}</span>
                       </div>
-                      <input
-                        type="range"
+                      <SliderInput integer
                         min="1"
                         max="12"
                         step="1"
@@ -806,8 +781,7 @@ export const NodePropertiesInspector: React.FC<NodePropertiesInspectorProps> = (
                       <span className="text-slate-400">Crew Strike Bias</span>
                       <span className="text-cyan-400 font-bold">{Math.round((node.crewAttackChance ?? 0.60) * 100)}%</span>
                     </div>
-                    <input
-                      type="range"
+                    <SliderInput percent
                       min="0"
                       max="1"
                       step="0.05"
@@ -824,8 +798,7 @@ export const NodePropertiesInspector: React.FC<NodePropertiesInspectorProps> = (
                   <span className="text-slate-400">Regroup Duration</span>
                   <span className="text-cyan-400 font-bold">{node.regroupDuration ?? 2.2}s</span>
                 </div>
-                <input
-                  type="range"
+                <SliderInput unit="s" typedMin={0}
                   min="0.5"
                   max="6.0"
                   step="0.1"
@@ -840,8 +813,7 @@ export const NodePropertiesInspector: React.FC<NodePropertiesInspectorProps> = (
                   <span className="text-slate-400">Reaction Cooldown</span>
                   <span className="text-amber-400 font-bold">{node.reactionCooldown ?? 2.0}s</span>
                 </div>
-                <input
-                  type="range"
+                <SliderInput unit="s" typedMin={0}
                   min="0.5"
                   max="6.0"
                   step="0.25"
@@ -859,8 +831,7 @@ export const NodePropertiesInspector: React.FC<NodePropertiesInspectorProps> = (
                   <span className="text-slate-400">Regroup Sector Offset</span>
                   <span className="text-cyan-400 font-bold">{node.regroupAngleOffset ?? 150}°</span>
                 </div>
-                <input
-                  type="range"
+                <SliderInput unit="°" typedMin={0} typedMax={360}
                   min="90"
                   max="210"
                   step="5"
@@ -878,8 +849,7 @@ export const NodePropertiesInspector: React.FC<NodePropertiesInspectorProps> = (
                   <span className="text-slate-400">Cruising Speed</span>
                   <span className="text-cyan-400 font-bold">{node.speed ?? 200} kts</span>
                 </div>
-                <input
-                  type="range"
+                <SliderInput typedMin={0}
                   min="80"
                   max="350"
                   step="10"
@@ -899,8 +869,7 @@ export const NodePropertiesInspector: React.FC<NodePropertiesInspectorProps> = (
                   <span className="text-slate-400">Burst Jink Speed</span>
                   <span className="text-cyan-400 font-bold">{node.speed ?? 420}</span>
                 </div>
-                <input
-                  type="range"
+                <SliderInput typedMin={0}
                   min="50"
                   max="850"
                   step="10"
@@ -914,8 +883,7 @@ export const NodePropertiesInspector: React.FC<NodePropertiesInspectorProps> = (
                   <span className="text-slate-400">Speed Multiplier</span>
                   <span className="text-cyan-400 font-bold">{node.speedMultiplier ?? 2.0}x</span>
                 </div>
-                <input
-                  type="range"
+                <SliderInput unit="×" typedMin={0}
                   min="1.0"
                   max="4.0"
                   step="0.1"
@@ -929,8 +897,7 @@ export const NodePropertiesInspector: React.FC<NodePropertiesInspectorProps> = (
                   <span className="text-slate-400">Sprint / Roll Duration</span>
                   <span className="text-cyan-400 font-bold">{node.duration ?? 1.0}s</span>
                 </div>
-                <input
-                  type="range"
+                <SliderInput unit="s" typedMin={0}
                   min="0.2"
                   max="5.0"
                   step="0.1"
@@ -950,8 +917,7 @@ export const NodePropertiesInspector: React.FC<NodePropertiesInspectorProps> = (
                   <span className="text-slate-400">Min Squad Size</span>
                   <span className="text-orange-400 font-bold">{node.groupMinSize ?? 3}</span>
                 </div>
-                <input
-                  type="range"
+                <SliderInput integer
                   min="1"
                   max="12"
                   step="1"
@@ -971,8 +937,7 @@ export const NodePropertiesInspector: React.FC<NodePropertiesInspectorProps> = (
                   <span className="text-slate-400">Max Squad Size</span>
                   <span className="text-orange-400 font-bold">{node.groupMaxSize ?? 5}</span>
                 </div>
-                <input
-                  type="range"
+                <SliderInput integer
                   min="1"
                   max="12"
                   step="1"
@@ -999,8 +964,7 @@ export const NodePropertiesInspector: React.FC<NodePropertiesInspectorProps> = (
                   {formatSpeedDisplay(node.speed ?? 18).knots} kts ({formatSpeedDisplay(node.speed ?? 18).mps} m/s)
                 </span>
               </div>
-              <input
-                type="range"
+              <SliderInput unit="kts" typedMin={0.1} typedMax={100}
                 min="2"
                 max="60"
                 step="0.5"
@@ -1014,7 +978,7 @@ export const NodePropertiesInspector: React.FC<NodePropertiesInspectorProps> = (
                     <span className="text-slate-400">Reform Disc Radius (m)</span>
                     <span className="text-cyan-400 font-bold">{node.ringRadius ? `${node.ringRadius}m` : 'auto'}</span>
                   </div>
-                  <input type="range" min="0" max="400" step="5" value={node.ringRadius ?? 0}
+                  <SliderInput unit="m" min="0" max="400" step="5" value={node.ringRadius ?? 0}
                     onChange={(e) => updateParam('ringRadius', Number(e.target.value) || undefined)} className="w-full accent-cyan-400" />
                   <div className="text-[10px] text-slate-500">0 = auto (0.75 × crowd dispersion, at least 70 m)</div>
                 </>
@@ -1030,8 +994,7 @@ export const NodePropertiesInspector: React.FC<NodePropertiesInspectorProps> = (
                   <span className="text-slate-400">Crew Member Attack Bias</span>
                   <span className="text-amber-400 font-bold">{Math.round((node.crewAttackChance ?? 0.6) * 100)}%</span>
                 </div>
-                <input
-                  type="range"
+                <SliderInput unit="%" typedMax={100}
                   min="0"
                   max="100"
                   step="5"
@@ -1048,8 +1011,7 @@ export const NodePropertiesInspector: React.FC<NodePropertiesInspectorProps> = (
                   <span className="text-slate-400">Damage Per Entity</span>
                   <span className="text-rose-400 font-bold">{node.damage ?? 15} HP</span>
                 </div>
-                <input
-                  type="range"
+                <SliderInput typedMin={0}
                   min="5"
                   max="80"
                   step="5"
@@ -1063,8 +1025,7 @@ export const NodePropertiesInspector: React.FC<NodePropertiesInspectorProps> = (
                   <span className="text-slate-400">Harassment Duration</span>
                   <span className="text-cyan-400 font-bold">{node.duration ?? 2.5}s</span>
                 </div>
-                <input
-                  type="range"
+                <SliderInput unit="s" typedMin={0}
                   min="1.0"
                   max="8.0"
                   step="0.5"
@@ -1107,8 +1068,7 @@ export const NodePropertiesInspector: React.FC<NodePropertiesInspectorProps> = (
                   <span className="text-slate-400">Orbit Swim Speed</span>
                   <span className="text-cyan-400 font-bold">{node.speed ?? 210} px/s</span>
                 </div>
-                <input
-                  type="range"
+                <SliderInput typedMin={0}
                   min="50"
                   max="500"
                   step="10"
@@ -1122,8 +1082,7 @@ export const NodePropertiesInspector: React.FC<NodePropertiesInspectorProps> = (
                   <span className="text-slate-400">Speed Multiplier</span>
                   <span className="text-cyan-400 font-bold">{node.speedMultiplier ?? 1.0}x</span>
                 </div>
-                <input
-                  type="range"
+                <SliderInput unit="×" typedMin={0}
                   min="0.5"
                   max="3.0"
                   step="0.1"
@@ -1137,8 +1096,7 @@ export const NodePropertiesInspector: React.FC<NodePropertiesInspectorProps> = (
                   <span className="text-slate-400">Total Stage Duration</span>
                   <span className="text-cyan-400 font-bold">{node.stageDuration ?? 18}s</span>
                 </div>
-                <input
-                  type="range"
+                <SliderInput unit="s" typedMin={0}
                   min="2"
                   max="60"
                   step="0.5"
@@ -1152,8 +1110,7 @@ export const NodePropertiesInspector: React.FC<NodePropertiesInspectorProps> = (
                   <span className="text-slate-400">Depths Duration (Untargetable)</span>
                   <span className="text-sky-400 font-bold">{node.depthsInterval ?? 3}s</span>
                 </div>
-                <input
-                  type="range"
+                <SliderInput unit="s" typedMin={0.1}
                   min="0.5"
                   max="15"
                   step="0.5"
@@ -1167,8 +1124,7 @@ export const NodePropertiesInspector: React.FC<NodePropertiesInspectorProps> = (
                   <span className="text-slate-400">Surface Duration (Targetable)</span>
                   <span className="text-sky-400 font-bold">{node.surfaceInterval ?? 3}s</span>
                 </div>
-                <input
-                  type="range"
+                <SliderInput unit="s" typedMin={0.1}
                   min="0.5"
                   max="15"
                   step="0.5"
@@ -1182,8 +1138,7 @@ export const NodePropertiesInspector: React.FC<NodePropertiesInspectorProps> = (
                   <span className="text-slate-400">Orbit Radius (m)</span>
                   <span className="text-cyan-400 font-bold">{node.orbitRadius ?? 500}m</span>
                 </div>
-                <input
-                  type="range"
+                <SliderInput unit="m" typedMin={1}
                   min="230"
                   max="1150"
                   step="10"
@@ -1197,8 +1152,7 @@ export const NodePropertiesInspector: React.FC<NodePropertiesInspectorProps> = (
                   <span className="text-slate-400">Evasive Reaction Cooldown</span>
                   <span className="text-amber-400 font-bold">{node.reactionCooldown ?? 6.0}s</span>
                 </div>
-                <input
-                  type="range"
+                <SliderInput unit="s" typedMin={0}
                   min="1.0"
                   max="15.0"
                   step="0.5"
@@ -1218,8 +1172,7 @@ export const NodePropertiesInspector: React.FC<NodePropertiesInspectorProps> = (
                   <span className="text-slate-400">Attack Stage Duration</span>
                   <span className="text-purple-400 font-bold">{node.duration ?? 10}s</span>
                 </div>
-                <input
-                  type="range"
+                <SliderInput unit="s" typedMin={0}
                   min="3"
                   max="25"
                   step="1"
@@ -1233,8 +1186,7 @@ export const NodePropertiesInspector: React.FC<NodePropertiesInspectorProps> = (
                   <span className="text-slate-400">Simultaneous Target Count</span>
                   <span className="text-purple-400 font-bold">{node.drainTargetCount ?? 4} buildings</span>
                 </div>
-                <input
-                  type="range"
+                <SliderInput integer
                   min="1"
                   max="8"
                   step="1"
@@ -1248,8 +1200,7 @@ export const NodePropertiesInspector: React.FC<NodePropertiesInspectorProps> = (
                   <span className="text-slate-400">Stun Chance / Second</span>
                   <span className="text-amber-400 font-bold">{Math.round((node.stunChance ?? 0.10) * 100)}%</span>
                 </div>
-                <input
-                  type="range"
+                <SliderInput unit="%" typedMax={100}
                   min="0"
                   max="50"
                   step="5"
@@ -1263,8 +1214,7 @@ export const NodePropertiesInspector: React.FC<NodePropertiesInspectorProps> = (
                   <span className="text-slate-400">Stun Duration</span>
                   <span className="text-amber-400 font-bold">{node.stunDuration ?? 10}s</span>
                 </div>
-                <input
-                  type="range"
+                <SliderInput unit="s" typedMin={0}
                   min="2"
                   max="20"
                   step="1"
@@ -1278,8 +1228,7 @@ export const NodePropertiesInspector: React.FC<NodePropertiesInspectorProps> = (
                   <span className="text-slate-400">Energy Weight Divisor</span>
                   <span className="text-purple-400 font-bold">{node.energyWeightDivisor ?? 4}</span>
                 </div>
-                <input
-                  type="range"
+                <SliderInput
                   min="1"
                   max="10"
                   step="1"

@@ -1,7 +1,7 @@
 import { HeadlessRunOptions, HeadlessRunResult, HeadlessSetup, runHeadless } from './headless';
 import {
   deckForWeapon, measuredFingerprint, measuredTurnForSeed,
-  MEASURED_MAX_SECONDS, MEASURED_RULES_VERSION, MEASURED_SPEED_KTS,
+  MEASURED_MAX_SECONDS, GIVE_UP_MAX_SECONDS, MEASURED_RULES_VERSION, MEASURED_SPEED_KTS,
 } from './measuredMatrix';
 
 /**
@@ -83,7 +83,7 @@ export function runDamageReport(
     }
     for (let s = 1; s <= DAMAGE_SEEDS; s++) {
       jobs.push({ creatureId: c.id, weaponId: null, opts: {
-        creatureId: c.id, slots: emptyDeck, seed: s, maxSeconds: MEASURED_MAX_SECONDS, fightToDeath: false, stopOnRetreat: true,
+        creatureId: c.id, slots: emptyDeck, seed: s, maxSeconds: GIVE_UP_MAX_SECONDS, fightToDeath: false, stopOnRetreat: true,
         turnDegPerSec: measuredTurnForSeed(s), speedKts: MEASURED_SPEED_KTS, simulateCrew: true,
       } });
     }

@@ -3,8 +3,10 @@
  * Crew Management screen. Each crew member's own housing / workplace is the source of truth; building slots'
  * `assignedCrew` counts are derived from it (`syncAssignedCounts`) so manning, targeting and the HUD keep working.
  * Services stay count-only (out of the prototype's scope).
+ * Weapons (Dec 30 2026): every mount has one crew slot and counts as a workplace, so a gunner's `assignedJobSlotId`
+ * is the mount's id. One job per person: a building or a weapon.
  */
-import { BuildingDef, BuildingSlot, CrewMemberAgent, CrewAssignmentRole, BehemothState } from '../types/combat';
+import { BuildingDef, BuildingSlot, CrewMemberAgent, CrewAssignmentRole, BehemothState, WeaponSlot } from '../types/combat';
 import { distance } from './math';
 import { CrewSpecies, crewName, pickSpecies, rollSpecialization, traitRng, crewStatMods } from '../data/crewTraits';
 
@@ -34,10 +36,10 @@ function setAgentSlot(agent: CrewMemberAgent, role: CrewAssignmentRole, slotId: 
 }
 
 /** Fills in name / species / specialization for a new crew member (deterministic from its id). */
-export function rollCrewTraits(agent: CrewMemberAgent, speciesMix: Partial<Record<CrewSpecies, number>> | undefined) {
+export function rollCrewTraits(agent: CrewMemberAgent, speciesMix: Partial<Record<CrewSpecies, number>> | undefined, specializationChance?: number) {
   const r = traitRng(`traits:${agent.id}`);
   agent.species = pickSpecies(speciesMix, r());
-  agent.specialization = rollSpecialization(r(), r());
+  agent.specialization = rollSpecialization(r(), r(), specializationChance);
   agent.name = crewName(agent.species, agent.id);
   agent.engaged = agent.engaged ?? false;
   agent.morale = 35 + Math.round(r() * 40); // display only for now (35–75)
@@ -52,17 +54,28 @@ export function applySpeciesMix(agents: CrewMemberAgent[], speciesMix: Partial<R
   }
 }
 
+/** Re-rolls specializations for a new chance (same rolls per crew member, so raising the chance only adds specialists). */
+export function applySpecializationChance(agents: CrewMemberAgent[], chance: number | undefined) {
+  for (const a of agents) {
+    const r = traitRng(`traits:${a.id}`);
+    r(); // species
+    a.specialization = rollSpecialization(r(), r(), chance);
+  }
+}
+
 /**
  * Clears assignments to slots that are gone or changed role, then derives each housing / job slot's
  * assignedCrew from the agents. Service slots keep their own counts.
  */
 export function syncAssignedCounts(behemoth: BehemothState, agents: CrewMemberAgent[]) {
   const byId = new Map(behemoth.buildingSlots.map((s) => [s.id, s]));
+  const weaponIds = new Set(behemoth.slots.filter((w) => w.weapon).map((w) => w.id));
   const counts = new Map<string, number>();
   for (const a of agents) {
     for (const role of ['housing', 'job'] as const) {
       const id = agentSlotFor(a, role);
       if (!id) continue;
+      if (role === 'job' && weaponIds.has(id)) continue; // gunner: the weapon is their workplace
       const slot = byId.get(id);
       if (!slot || slotRole(slot) !== role) { setAgentSlot(a, role, null); continue; }
       counts.set(id, (counts.get(id) ?? 0) + 1);
@@ -94,6 +107,44 @@ export function assignCrewMember(
   setAgentSlot(agent, role, slotId);
   syncAssignedCounts(behemoth, agents);
   return true;
+}
+
+/** The crew member assigned to a weapon (one slot per weapon). */
+export const gunnerOf = (agents: CrewMemberAgent[], weaponSlotId: string): CrewMemberAgent | undefined =>
+  agents.find((a) => a.assignedJobSlotId === weaponSlotId);
+
+/** Puts a crew member on a weapon; whoever held that slot loses their workplace. Leaves any building job. */
+export function assignGunner(behemoth: BehemothState, agents: CrewMemberAgent[], agentId: string, weaponSlotId: string): boolean {
+  const agent = agents.find((a) => a.id === agentId);
+  if (!agent || !behemoth.slots.some((s) => s.id === weaponSlotId && s.weapon)) return false;
+  for (const a of agents) if (a !== agent && a.assignedJobSlotId === weaponSlotId) a.assignedJobSlotId = null;
+  agent.assignedJobSlotId = weaponSlotId;
+  syncAssignedCounts(behemoth, agents);
+  return true;
+}
+
+/**
+ * Crews empty weapons with crew who have no workplace, Defence specialists first. `freshCrew` (reset, new deck layout:
+ * nobody was placed by the player yet) also moves Defence crew out of building jobs, with a jobless crew member taking over.
+ */
+export function crewWeapons(behemoth: BehemothState, agents: CrewMemberAgent[], opts: { slots?: WeaponSlot[]; freshCrew?: boolean } = {}) {
+  syncAssignedCounts(behemoth, agents); // frees the gunners of weapons that are gone
+  const taken = new Set(agents.map((a) => a.assignedJobSlotId));
+  const able = agents.filter((a) => a.hp > 0 && a.status !== 'snatched');
+  const isDefence = (a: CrewMemberAgent) => a.specialization === 'defence';
+  for (const s of opts.slots ?? behemoth.slots) {
+    if (!s.weapon || taken.has(s.id)) continue;
+    const free = able.filter((a) => !a.assignedJobSlotId);
+    let pick = free.find(isDefence);
+    if (!pick && opts.freshCrew) {
+      const specialist = able.find((a) => isDefence(a) && a.assignedJobSlotId && !behemoth.slots.some((w) => w.id === a.assignedJobSlotId));
+      if (specialist && free.length) { free[0].assignedJobSlotId = specialist.assignedJobSlotId; pick = specialist; }
+    }
+    pick ??= free[0];
+    if (!pick) break; // nobody left
+    pick.assignedJobSlotId = s.id;
+  }
+  syncAssignedCounts(behemoth, agents);
 }
 
 /** HUD +/- : add the first unassigned crew members to a slot, or release the last ones. */

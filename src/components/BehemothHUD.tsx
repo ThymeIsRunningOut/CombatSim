@@ -84,7 +84,8 @@ export const BehemothHUD: React.FC<BehemothHUDProps> = ({
     .reduce((sum, b) => sum + (b.assignedCrew || 0), 0);
   const jobsAssigned = behemoth.buildingSlots
     .filter((b) => b.building && (b.building.crewRole === 'job' || (!b.building.crewRole && b.building.category !== 'housing' && b.building.category !== 'service')))
-    .reduce((sum, b) => sum + (b.assignedCrew || 0), 0);
+    .reduce((sum, b) => sum + (b.assignedCrew || 0), 0)
+    + behemoth.slots.filter((s) => s.weapon && s.gunnerId).length; // weapon crew: the weapon is their workplace
   const serviceAssigned = behemoth.buildingSlots
     .filter((b) => b.building && (b.building.crewRole === 'service' || b.building.category === 'service'))
     .reduce((sum, b) => sum + (b.assignedCrew || 0), 0);
@@ -333,6 +334,10 @@ export const BehemothHUD: React.FC<BehemothHUDProps> = ({
               <span className="text-[10px] px-1 bg-cyan-500/20 text-cyan-300 rounded font-mono flex items-center gap-0.5">
                 <RefreshCw className="w-2 h-2 animate-spin" /> RLD
               </span>
+            ) : hasWeapon && slot.crewState === 'unmanned' ? (
+              <span className="text-[10px] px-1 bg-rose-600 text-white rounded font-mono font-bold" title="No crew member assigned: this weapon doesn't fire">UNMANNED</span>
+            ) : hasWeapon && slot.crewState === 'away' ? (
+              <span className="text-[10px] px-1 bg-amber-500/20 text-amber-300 rounded font-mono" title="Its gunner is fighting with a PDW: this weapon doesn't fire until combat ends or they stand down">GUNNER AWAY</span>
             ) : hasWeapon ? (
               <span className={`text-[10px] font-mono ${slot.isFiring ? 'text-emerald-400 font-bold' : 'text-slate-500'}`}>
                 {slot.isFiring ? 'FIRING' : 'READY'}
@@ -423,6 +428,23 @@ export const BehemothHUD: React.FC<BehemothHUDProps> = ({
                 </button>
               )}
             </div>
+          </div>
+        )}
+
+        {/* Weapon crew: one slot per weapon (assigned in Crew Management) */}
+        {hasWeapon && (
+          <div className="mt-0.5 flex items-center justify-between text-[10px] font-mono">
+            <span className="text-slate-500">
+              Crew:{' '}
+              {!slot.crewState || slot.crewState === 'unmanned' ? <span className="text-rose-300 font-bold">none</span>
+                : (slot.crewDamageMul ?? 1) > 1 ? <span className="text-emerald-300 font-bold">Defence +{Math.round((slot.crewDamageMul! - 1) * 100)}%</span>
+                : <span className="text-slate-300">regular</span>}
+            </span>
+            {onOpenCrewManagement && (
+              <button type="button" onClick={(e) => { e.stopPropagation(); onOpenCrewManagement(); }} className="text-cyan-300 hover:text-white" title="Assign weapon crew in Crew Management → Workplace">
+                {slot.crewState === 'unmanned' ? 'Assign' : 'Change'}
+              </button>
+            )}
           </div>
         )}
 

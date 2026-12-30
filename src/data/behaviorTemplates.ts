@@ -44,7 +44,7 @@ export const DEFAULT_BEHAVIOR_TEMPLATES: Record<string, CreatureBehaviorTree> = 
         x: 120,
         y: 340,
         stateId: 'state_ram',
-        damage: 300,
+        damage: 600,
         damageType: 'Physical',
         cooldown: 0.4,
         nextNodeId: 'node_d4'
@@ -162,7 +162,7 @@ export const DEFAULT_BEHAVIOR_TEMPLATES: Record<string, CreatureBehaviorTree> = 
         y: 200,
         stateId: 'state_group_assault',
         crewAttackChance: 0.3,
-        damage: 1,
+        damage: 4,
         nextNodeId: 'node_v_post_scatter'
       },
       {
@@ -453,7 +453,7 @@ export const DEFAULT_BEHAVIOR_TEMPLATES: Record<string, CreatureBehaviorTree> = 
         x: 980,
         y: 200,
         stateId: 'state_tail_scrape',
-        damage: 145,
+        damage: 290,
         damageType: 'Physical',
         damageTarget: 'hull',
         cooldown: 0.6,

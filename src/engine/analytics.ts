@@ -17,8 +17,9 @@ import { traverseArcDeg, isContinuousWeapon, isSprayWeapon, isBeamWeapon, firing
 /** Reference engagement range (px) used to convert creature speed into required tracking rate */
 export const TRACKING_REFERENCE_RANGE = 300;
 /** Default fixed efficiency bands (s, measured single-weapon grid deck (9 Gatling / 4 Photon / 4 Grenade since Dec 13 2026); Nov 26 2026 bands Efficient 3–4.5 min, Semi 5.5–7.5,
- *  Inefficient 8–12 → cut-offs in the gaps): Efficient <= 300, Semi-efficient <= 465, else Inefficient. */
-export const DEFAULT_TTK_THRESHOLDS: TTKThresholds = { efficient: 300, inefficient: 465 };
+ *  Inefficient 8–12 → cut-offs in the gaps). Dec 30 2026: all fights halved (Efficient 1.5–2.25 min, Semi 2.75–3.75,
+ *  Inefficient 4–6): Efficient <= 150, Semi-efficient <= 233, else Inefficient. */
+export const DEFAULT_TTK_THRESHOLDS: TTKThresholds = { efficient: 150, inefficient: 233 };
 /** Ratio bands (per creature column): Efficient <= 1.3x the fastest weapon, Semi <= 3x, else (or no kill) Inefficient. */
 export const RATIO_BANDS = { efficient: 1.3, semi: 3.0 };
 export const DEFAULT_TURN_SPEED = 120;

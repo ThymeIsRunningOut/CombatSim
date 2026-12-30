@@ -7,6 +7,7 @@ import { knotsSpeedToPxPerSec } from './measurements';
 import { WeaponDef, CreatureDef, HateMatrix, CombatConfig, BuildingDef, CrewSimulationConfig } from '../types/combat';
 import { DeckLayoutEntry } from './deckGrid';
 import { CreatureBehaviorTree } from '../types/behavior';
+import { DEFENCE_DAMAGE_BONUS } from '../data/crewTraits';
 
 export interface HeadlessSetup {
   weapons: WeaponDef[];
@@ -47,6 +48,11 @@ export interface HeadlessRunOptions {
   /** End the run the moment the creature's aggression drops into Retreat (it has lost interest); the time is
    *  `retreatSeconds`. Used by the No Weapons row of the Measured matrix. */
   stopOnRetreat?: boolean;
+  /** Weapon crew (Dec 30 2026). Every weapon in a headless run has a crew member who can't die; this many weapons (picked at
+   *  random per seed) have a Defence specialist. Default 0 = no specialization, the balance baseline. */
+  defenceGunners?: number;
+  /** Damage bonus of those weapons (crewConfig.defenceDamageBonus). */
+  defenceDamageBonus?: number;
 }
 
 export type HeadlessOutcome = 'killed' | 'escaped' | 'timeout';
@@ -90,6 +96,9 @@ export function runHeadless(setup: HeadlessSetup, opts: HeadlessRunOptions): Hea
   const fightToDeath = opts.fightToDeath ?? true;
   const creatures = setup.creatures.map((c) => (c.id === opts.creatureId && fightToDeath ? { ...c, aggressionLocked: true } : c));
   const e = new SimulationEngine(setup.weapons, creatures);
+  // Fixed weapon crew instead of real gunners (set first, so building staff aren't reshuffled around the guns)
+  const weaponCrew = { defence: opts.defenceGunners ?? 0, bonus: opts.defenceDamageBonus ?? DEFENCE_DAMAGE_BONUS, seed: opts.seed };
+  e.testWeaponCrew = weaponCrew;
   if (setup.behaviorTrees) for (const [k, t] of Object.entries(setup.behaviorTrees)) e.behaviorTrees.set(k, t);
   if (setup.hateMatrix) e.setHateMatrix(setup.hateMatrix);
   if (setup.combatConfig) e.setCombatConfig(setup.combatConfig);
@@ -99,6 +108,8 @@ export function runHeadless(setup: HeadlessSetup, opts: HeadlessRunOptions): Hea
   e.setSimulationSeed(opts.seed); // reseeds and resets
   if (setup.deckLayout?.length) e.applyDeckLayout(setup.deckLayout);
   e.applyDeckLoadout(opts.slots, setup.weapons);
+  e.setTestWeaponCrew(weaponCrew);
+  for (const a of e.crewAgents) a.specialization = null; // baseline: nobody else is specialized (PDW runs included)
   // Armed crew: everyone housed / employed where possible, a kit in every utility slot, the first N with kit access
   const armedTarget = opts.armedCrew ?? 0;
   let armCandidates: string[] = [];

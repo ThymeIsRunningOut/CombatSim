@@ -12,7 +12,9 @@ export const DEFAULT_CREW_CONFIG: CrewSimulationConfig = {
   "pdwFireRate": 1,
   "speciesMix": {
     "human": 1
-  }
+  },
+  "specializationChance": 0.15,
+  "defenceDamageBonus": 0.25
 };
 
 export const DEFAULT_WEAPONS: WeaponDef[] = [
@@ -22,7 +24,7 @@ export const DEFAULT_WEAPONS: WeaponDef[] = [
     "damageType": "Physical",
     "dpp": 5,
     "dps": 30,
-    "fireRate": 3,
+    "fireRate": 6,
     "fireDuration": 14,
     "projectileSpeed": 1000,
     "trajectory": "Line",
@@ -48,7 +50,7 @@ export const DEFAULT_WEAPONS: WeaponDef[] = [
     "name": "Photon Gun",
     "damageType": "Energy",
     "dpp": 250,
-    "dps": 115,
+    "dps": 230,
     "fireRate": 0.6,
     "fireDuration": 6,
     "projectileSpeed": 1000,
@@ -76,7 +78,7 @@ export const DEFAULT_WEAPONS: WeaponDef[] = [
     "damageType": "Physical",
     "dpp": 50,
     "dps": 50,
-    "fireRate": 1,
+    "fireRate": 2,
     "fireDuration": 5,
     "projectileSpeed": 300,
     "trajectory": "Arch",
@@ -85,7 +87,7 @@ export const DEFAULT_WEAPONS: WeaponDef[] = [
     "coneRadius": 1,
     "turnSpeed": 10,
     "duration": 0.6,
-    "pushback": 100,
+    "pushback": 50,
     "ammoType": "Kinetic Shells",
     "ammoCapacity": 30,
     "packName": "Explosive Charges",
@@ -120,20 +122,20 @@ export const DEFAULT_CREATURES: CreatureDef[] = [
     "chargeWindup": 1,
     "strikeDuration": 1,
     "strikeCooldown": 3.2,
-    "strikeDamageRate": 45,
+    "strikeDamageRate": 90,
     "strikeStunChance": 0,
     "strikeStunDuration": 2,
     "strikeRamMass": 9,
     "canShootDeck": true,
     "spikeCount": 5,
-    "spikeDamage": 100,
+    "spikeDamage": 200,
     "scrapeCausesTilt": false,
     "dodgeChance": 0.95,
     "dodgeReactionTime": 0.15,
     "dodgeSpeedMultiplier": 3,
     "deckAttackRange": 692.3,
     "attackTarget": "hull",
-    "spikeHullDamage": 100,
+    "spikeHullDamage": 200,
     "attackTargets": [
       "hull",
       "buildings",
@@ -152,7 +154,7 @@ export const DEFAULT_CREATURES: CreatureDef[] = [
     "spookDuration": 3,
     "spookSpeedMultiplier": 1.03,
     "calmRatePerMin": 5,
-    "spikeCrewChance": 0.2,
+    "spikeCrewChance": 0.4,
     "spikeCrewDamage": 50
   },
   {
@@ -173,7 +175,7 @@ export const DEFAULT_CREATURES: CreatureDef[] = [
     "chargeWindup": 0.8,
     "strikeDuration": 0.8,
     "strikeCooldown": 5,
-    "strikeDamageRate": 300,
+    "strikeDamageRate": 600,
     "strikeStunChance": 0.35,
     "strikeStunDuration": 2.2,
     "strikeRamMass": 28,
@@ -199,11 +201,11 @@ export const DEFAULT_CREATURES: CreatureDef[] = [
     "id": "veilfangs",
     "name": "Veilfangs",
     "description": "Rapid swarmers weak to fast multi-shot weapons like the Gatling Gun. Individually fragile; single-target beams cannot wipe clusters.",
-    "hp": 50,
+    "hp": 100,
     "physicalArmor": 0,
     "armorClass": 0,
-    "energyResistance": 0.89,
-    "quantity": 115,
+    "energyResistance": 0.8,
+    "quantity": 58,
     "crowdDispersion": 175.5,
     "movementSpeed": 20,
     "acceleration": 68,
@@ -214,7 +216,7 @@ export const DEFAULT_CREATURES: CreatureDef[] = [
     "chargeWindup": 1.2,
     "strikeDuration": 0.5,
     "strikeCooldown": 2,
-    "strikeDamageRate": 1,
+    "strikeDamageRate": 4,
     "strikeStunChance": 0.05,
     "strikeStunDuration": 0.5,
     "strikeRamMass": 1,
@@ -229,24 +231,24 @@ export const DEFAULT_CREATURES: CreatureDef[] = [
     "isFlying": true,
     "locomotionType": "flying",
     "aggroRadiusMeters": 1500,
-    "dodgeChance": 0.6,
+    "dodgeChance": 0.15,
     "dodgeReactionTime": 0.1,
     "dodgeSpeedMultiplier": 3.5,
     "aggressionStart": 100,
     "waveCount": 3,
     "waveTriggerPct": 0.5,
-    "crewAttackInterval": 20,
+    "crewAttackInterval": 10,
     "swarmTierName": "Dread Swarm",
     "swarmTiers": [
       {
         "id": "lesser",
         "name": "Lesser Swarm",
-        "quantity": 40
+        "quantity": 20
       },
       {
         "id": "greater",
         "name": "Greater Swarm",
-        "quantity": 75
+        "quantity": 38
       }
     ],
     "calmRatePerMin": 5
@@ -258,7 +260,7 @@ export const DEFAULT_CREATURES: CreatureDef[] = [
     "hp": 1850,
     "physicalArmor": 1500,
     "armorClass": 4,
-    "energyResistance": 0.92,
+    "energyResistance": 0.9,
     "quantity": 1,
     "movementSpeed": 12,
     "acceleration": 56,
@@ -298,7 +300,7 @@ export const DEFAULT_CREATURES: CreatureDef[] = [
     "retreatDistanceM": 3000,
     "aggressionStart": 100,
     "calmRatePerMin": 5,
-    "drainHpPerSec": 5
+    "drainHpPerSec": 10
   }
 ];
 

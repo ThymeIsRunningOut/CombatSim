@@ -1742,6 +1742,15 @@ export const TacticalCanvas: React.FC<TacticalCanvasProps> = ({
           ctx.fillStyle = slot.weapon.color;
           ctx.fillRect(0, -3, 14, 6);
           ctx.restore();
+          // No gunner on the weapon: crossed out in red (amber while the gunner is out with a PDW)
+          if (slot.health > 0 && slot.crewState && slot.crewState !== 'manned') {
+            ctx.strokeStyle = slot.crewState === 'away' ? '#D6A019' : '#E25A73';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(slotX - 8, slotY - 8); ctx.lineTo(slotX + 8, slotY + 8);
+            ctx.moveTo(slotX + 8, slotY - 8); ctx.lineTo(slotX - 8, slotY + 8);
+            ctx.stroke();
+          }
         }
       }
 
